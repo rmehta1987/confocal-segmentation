@@ -16,11 +16,15 @@ How to read this document:
 
 **What is not in question.** Spreading the work across Midway3 (Slurm job arrays or a workflow tool) is straightforward. The open questions are which methods to use, how accurate they are, and what the science needs.
 
-**The scientific goal:**
+**The scientific goal: unknown.**
+
+> **We do not know the project's hypothesis or main scientific goal.** No document, script, or conversation so far states what question the experiment is designed to answer or which result would answer it. Everything below about goals is reconstructed from the code and from one second-hand remark, so it is a guess. Until the researcher states the hypothesis and the per-animal readouts (questions S1 and S2), this scoping can only describe the options; it cannot choose between them. That includes which cells to segment, which channels and resolution to use, whether 2D is enough, what accuracy is good enough, and what data must be kept. **Getting the hypothesis and readouts from the researcher is the first deliverable, before any engineering.**
+
+What the code and conversations suggest (none of it is a stated goal):
 
 | Statement | Status |
 |---|---|
-| Segment cells in cerebellum sections and quantify them across genotypes and ages | Verified (stated by the lab; consistent with the code) |
+| Segment cells in cerebellum sections and quantify them across genotypes and ages | Broad aim only; no hypothesis or readout is attached to it |
 | Count and size Purkinje cells (PCs) in the PC band | Verified in code (macros exist; thresholds not finalised) |
 | Measure "aggregates" in channel 3 inside PC cell bodies | Verified in code (threshold sweep only; no final measurement) |
 | Outline the molecular layer, white matter, and PC band | Verified in code (ROIs are proposed and hand-reviewed; nothing is measured from them yet) |
@@ -28,7 +32,10 @@ How to read this document:
 | "Tracking cells within the dendrites" is the goal of segmentation | Reported second-hand. **No code touches dendrites** (see section 3a, question S3) |
 | The model is a polyglutamine-type disease affecting Purkinje cells | (inferred) from "BAC Q33" and a FLAG-tagged transgene; the disease is never named |
 
-The single most important gap: the stated goal (dendrites) and the code (cell bodies only) do not match. Until that is resolved, method choices are provisional.
+The most important gaps, in order:
+
+1. **No known hypothesis or main goal.** Without it, every engineering choice in this document is provisional.
+2. **The one reported goal (dendrites) and the code (cell bodies only) do not match.** Even the second-hand goal is not what has been built.
 
 ---
 
@@ -70,7 +77,7 @@ The single most important gap: the stated goal (dendrites) and the code (cell bo
 
 | # | Question | Why it matters / what it changes |
 |---|---|---|
-| S1 | What is the hypothesis, and which comparison tests it (genotype, age, or their interaction)? | Sets which measurements matter and how small a difference must be detectable, which sets the accuracy target |
+| S1 | **(Blocking: currently unknown.)** What is the hypothesis and main goal, and which comparison tests it (genotype, age, or their interaction)? | Sets which measurements matter and how small a difference must be detectable, which sets the accuracy target |
 | S2 | What are the per-animal readouts? For example: PC count per mm of PC layer, PC soma size, aggregate count or area per PC, molecular-layer thickness, synaptic-marker extent | This list is the specification. Each readout implies a segmentation target, a channel, and a resolution |
 | S3 | What does "tracking cells within the dendrites" mean? Options: (a) aggregates or FLAG signal along PC dendrites; (b) cells located in the dendritic (molecular) layer, such as interneurons or glia; (c) synaptic inputs onto dendrites (VGLUT2 climbing fibres, VGLUT1 parallel fibres); (d) tracing individual dendritic trees | Each option needs a different method. (a) needs a dendrite mask plus spot detection. (b) needs nuclei segmentation inside the molecular layer. (c) needs layer masks plus an intensity or puncta measure. (d) is a poor fit to this data: trees overlap, and the current projection throws away depth |
 | S4 | What does each channel show, for each experiment prefix (`40x_`, `60x_`, `60x_1_3x_`)? In particular, is 40x channel 3 VGLUT1 or aggregates/FLAG? The code says both in different places | Decides which channel feeds which measurement. A wrong assignment invalidates results |
@@ -282,7 +289,7 @@ Effort figures are rough working estimates in staff time. They assume the resear
 
 | Phase | Work | Deliverable | Rough effort | Depends on |
 |---|---|---|---|---|
-| 0. Alignment | Meet the researcher; answer sections 3a and 3b; collect sample sheet, marker table, annotations | Signed-off readout list and marker table; decisions K1, K2, K10 made | 1–2 meetings | Researcher availability |
+| 0. Alignment | Meet the researcher; get the hypothesis and main goal in writing; answer sections 3a and 3b; collect sample sheet, marker table, annotations | Written hypothesis and main goal; signed-off readout list and marker table; decisions K1, K2, K10 made | 1–2 meetings | Researcher availability |
 | 1. Inventory and timing | List the 80 TB by type; count sections, tiles, empty and zero-byte files; time parallel `.oir` reads on ~100 tiles | Data manifest; measured read rate; revised time and storage estimate | About 1 week | Access to where the data lives |
 | 2. Pilot read pass | Build the read-once step on a balanced subset (a few slides per group); write projections, z-profiles, overviews | Reduced pilot dataset; restartable array job | 1–2 weeks | Decisions K1–K3 |
 | 3. Benchmark | Run the validation plan in section 7.3 on the pilot data | Accuracy table by method, genotype, and age; chosen method per readout | 2–4 weeks, driven by annotation time | Ground truth (D8, D9), new annotations |
