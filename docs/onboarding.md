@@ -61,7 +61,7 @@ The script that lists the 60x channels says the designations are "proposed, not 
 | Aggregates inside Purkinje-cell bodies | Macro exists (threshold sweep only) |
 | Layer outlines (molecular layer, white matter, PC band) | Review macros exist; purpose (inferred): layer area, thickness, or normalisation |
 | Statistics by genotype and age | No code yet |
-| "Tracking cells within the dendrites" | Reported second-hand. No code mentions dendrites. Meaning unknown; see scoping.md question S3 |
+| "Tracking cells within the dendrites" | Reported second-hand. No code mentions dendrites. Meaning unknown; whether it is a goal should follow from scoping.md questions S1 and S2 |
 
 DAPI is used only to find the focal depth, not to count nuclei.
 
@@ -328,7 +328,7 @@ Dates are file modification times.
 | Latest stitch macro is labeled a test | Its header says "TEST VERSION"; the earlier macro is kept beside it | Confirm which one the researcher treats as current |
 | Extra file types in the raw tree | A script treats `<key>_NNNN_0001.oir` as "pre-projected", and slides can have `_Cycle_01`, `_Cycle_02` | Confirm which files are authoritative |
 | Zero-byte files | Scripts check for zero-byte tiles and stitched files, so they occur | Inventory before processing |
-| Midway3 environment | No `xvfb-run` and no GPU on the login node; system Python is 3.8 | Use compute nodes, GPU partitions, and a new conda environment |
+| Midway3 environment | No `xvfb-run` and no GPU on the login node; system Python is 3.8 | Use compute nodes, GPU partitions, and a project mamba environment from `python/miniforge-25.3.0` (see scoping.md section 5.1) |
 | Sample data is incomplete | G001 has 21 of 77 tiles; G002 and G004 are absent | Use G003 for tests |
 
 ---

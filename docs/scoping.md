@@ -29,7 +29,7 @@ What the code and conversations suggest (none of it is a stated goal):
 | Measure "aggregates" in channel 3 inside PC cell bodies | Verified in code (threshold sweep only; no final measurement) |
 | Outline the molecular layer, white matter, and PC band | Verified in code (ROIs are proposed and hand-reviewed; nothing is measured from them yet) |
 | Statistics by genotype and age | Not started (no code) |
-| "Tracking cells within the dendrites" is the goal of segmentation | Reported second-hand. **No code touches dendrites** (see section 3a, question S3) |
+| "Tracking cells within the dendrites" is the goal of segmentation | Reported second-hand. **No code touches dendrites.** Whether dendrites matter at all should follow from S1 and S2 |
 | The model is a polyglutamine-type disease affecting Purkinje cells | (inferred) from "BAC Q33" and a FLAG-tagged transgene; the disease is never named |
 
 The most important gaps, in order:
@@ -79,19 +79,18 @@ The most important gaps, in order:
 |---|---|---|
 | S1 | **(Blocking: currently unknown.)** What is the hypothesis and main goal, and which comparison tests it (genotype, age, or their interaction)? | Sets which measurements matter and how small a difference must be detectable, which sets the accuracy target |
 | S2 | What are the per-animal readouts? For example: PC count per mm of PC layer, PC soma size, aggregate count or area per PC, molecular-layer thickness, synaptic-marker extent | This list is the specification. Each readout implies a segmentation target, a channel, and a resolution |
-| S3 | What does "tracking cells within the dendrites" mean? Options: (a) aggregates or FLAG signal along PC dendrites; (b) cells located in the dendritic (molecular) layer, such as interneurons or glia; (c) synaptic inputs onto dendrites (VGLUT2 climbing fibres, VGLUT1 parallel fibres); (d) tracing individual dendritic trees | Each option needs a different method. (a) needs a dendrite mask plus spot detection. (b) needs nuclei segmentation inside the molecular layer. (c) needs layer masks plus an intensity or puncta measure. (d) is a poor fit to this data: trees overlap, and the current projection throws away depth |
-| S4 | What does each channel show, for each experiment prefix (`40x_`, `60x_`, `60x_1_3x_`)? In particular, is 40x channel 3 VGLUT1 or aggregates/FLAG? The code says both in different places | Decides which channel feeds which measurement. A wrong assignment invalidates results |
-| S5 | What are the genotype and age groups, and how many animals in each? Is sex recorded? Is there a sample sheet linking mouse ID to group? | Needed for statistics, for balanced ground truth, and to check for bias by group |
-| S6 | Are WT;WT, WT;Het and WT;Homo truly one group, as one macro assumes? | Changes group sizes and the comparison |
-| S7 | Which sections and lobules matter? All tissue, or specific lobules? Is there a matched anatomical level across animals? | Could cut the data to process by a large factor, and adds a lobule-annotation step |
-| S8 | Is a 2D projection enough, or is 3D needed? Section thickness? Are cells counted once per section? | 3D changes the first read pass, storage, and every tool choice |
-| S9 | Is the DAPI-based focus range correct for the structures of interest? Dendrites and puncta may be sharpest at a different depth than nuclei | May require a per-channel focus range, or keeping more z-planes |
-| S10 | Are seamless stitched images a deliverable (for figures), or only a means to get measurements? | If only a means, stitching can leave the critical path (see section 4) |
-| S11 | Do the different magnifications answer different questions (e.g. 40x for counts and layers, 60x 1.3x for aggregates)? | Sets which data each method must work on |
-| S12 | Does the PC marker get dimmer in mutant or old animals? | If yes, a fixed brightness threshold undercounts in exactly the groups being compared (section 7) |
-| S13 | Is there an accepted method in the lab or in prior papers that results must match? | Sets a comparison baseline and reviewer expectations |
-| S14 | What is the deadline (paper, grant, thesis)? | Sets how much validation and automation is affordable |
-| S15 | Were all slides imaged with the same settings within an experiment? The settings-audit scripts looked at this; what did they find? | Mixed settings break any fixed threshold and may need normalisation |
+| S3 | What does each channel show, for each experiment prefix (`40x_`, `60x_`, `60x_1_3x_`)? In particular, is 40x channel 3 VGLUT1 or aggregates/FLAG? The code says both in different places | Decides which channel feeds which measurement. A wrong assignment invalidates results |
+| S4 | What are the genotype and age groups, and how many animals in each? Is sex recorded? Is there a sample sheet linking mouse ID to group? | Needed for statistics, for balanced ground truth, and to check for bias by group |
+| S5 | Are WT;WT, WT;Het and WT;Homo truly one group, as one macro assumes? | Changes group sizes and the comparison |
+| S6 | Which sections and lobules matter? All tissue, or specific lobules? Is there a matched anatomical level across animals? | Could cut the data to process by a large factor, and adds a lobule-annotation step |
+| S7 | Is a 2D projection enough, or is 3D needed? Section thickness? Are cells counted once per section? | 3D changes the first read pass, storage, and every tool choice |
+| S8 | Is the DAPI-based focus range correct for the structures of interest? Dendrites and puncta may be sharpest at a different depth than nuclei | May require a per-channel focus range, or keeping more z-planes |
+| S9 | Are seamless stitched images a deliverable (for figures), or only a means to get measurements? | If only a means, stitching can leave the critical path (see section 4) |
+| S10 | Do the different magnifications answer different questions (e.g. 40x for counts and layers, 60x 1.3x for aggregates)? | Sets which data each method must work on |
+| S11 | Does the PC marker get dimmer in mutant or old animals? | If yes, a fixed brightness threshold undercounts in exactly the groups being compared (section 7) |
+| S12 | Is there an accepted method in the lab or in prior papers that results must match? | Sets a comparison baseline and reviewer expectations |
+| S13 | What is the deadline (paper, grant, thesis)? | Sets how much validation and automation is affordable |
+| S14 | Were all slides imaged with the same settings within an experiment? The settings-audit scripts looked at this; what did they find? | Mixed settings break any fixed threshold and may need normalisation |
 
 ### 3b. Data
 
@@ -153,8 +152,11 @@ The most important gaps, in order:
 - **Data reduction.** A projection is ~8 MB per tile against ~255 MB raw. After the read pass, all work runs on ~2.5 TB or less (assuming all 80 TB is raw tiles).
 - **Throughput target.** About one day for the read pass at ~1 GB/s aggregate. This is an assumption to be measured (question E1).
 - **GPU.** Needed for fine-tuning and convenient for inference. Inference is light: roughly 0.1–0.5 s per 1024² tile, so hours for 300,000 tiles (typical figures for these tools, not measured here).
-- **Environment.** System Python is 3.8 and too old. Build a dedicated conda environment (or a container) with pinned versions. Fiji is available as a module.
-- **Scheduling.** Slurm arrays driven by a manifest of tiles or sections. Limits are ample (array size 65,533; 50,000 jobs). Group many tiles per array task to avoid tens of thousands of tiny jobs.
+- **Environment.** System Python is 3.8 and too old. Use the pattern already used for other RCC projects on Midway3 (verified: the modules exist):
+  - `module load python/miniforge-25.3.0`, then `eval "$(mamba shell hook --shell bash)"` and `mamba activate <project folder>/.env`, a project-local environment whose versions are pinned in an environment file kept in this repository.
+  - Put those lines in one sourced script (`scripts/_hpc_env.sh`) that every Slurm script sources, instead of repeating them. It should stop with an error if `CONDA_PREFIX` is not the project environment, so jobs never silently fall back to the system Python. Passing `gpu` also runs `module load cuda/12.9`.
+  - Fiji is a separate module (`fiji/20260307-1417`, the default); the BaSiC plugin needs a user copy of Fiji (question E7).
+- **Scheduling.** Slurm arrays driven by a manifest of tiles or sections. The read pass is CPU work (other RCC projects use the `caslake` partition); fine-tuning and inference go to a GPU partition, either the shared `gpu` partition (4 GPUs per node) or a lab-owned one (question E11). Limits are ample (array size 65,533; 50,000 jobs). Group many tiles per array task to avoid tens of thousands of tiny jobs.
 - **Provenance and restart.** A manifest listing every tile with its status; outputs written under a temporary name and renamed on success (the researcher's job-list macro already does this); skip finished work on re-run; record code version, parameters, and model with each output.
 - **Raw data is read-only.** No step may write into the raw folders (macro 1 currently does).
 
@@ -193,7 +195,7 @@ The most important gaps, in order:
 
 | Need | From whom | Detail |
 |---|---|---|
-| Readout list | Researcher and PI | Answers S1–S3. One page is enough |
+| Readout list | Researcher and PI | Answers S1 and S2. One page is enough |
 | Channel and marker table | Researcher | Per experiment prefix, with antibody and fluorophore. Resolves the 40x channel 3 conflict |
 | Sample sheet | Researcher | Mouse ID, genotype, age, sex, slide, section, experiment prefix |
 | Existing annotations | Researcher | `all_PCs.csv`, PC outlines if they exist, verified region ROIs |
@@ -293,7 +295,7 @@ Effort figures are rough working estimates in staff time. They assume the resear
 | 1. Inventory and timing | List the 80 TB by type; count sections, tiles, empty and zero-byte files; time parallel `.oir` reads on ~100 tiles | Data manifest; measured read rate; revised time and storage estimate | About 1 week | Access to where the data lives |
 | 2. Pilot read pass | Build the read-once step on a balanced subset (a few slides per group); write projections, z-profiles, overviews | Reduced pilot dataset; restartable array job | 1–2 weeks | Decisions K1–K3 |
 | 3. Benchmark | Run the validation plan in section 7.3 on the pilot data | Accuracy table by method, genotype, and age; chosen method per readout | 2–4 weeks, driven by annotation time | Ground truth (D8, D9), new annotations |
-| 4. Region and dendrite methods | Automate layer outlines; build whatever S3 turns out to require | Automatic outlines with a review step; dendrite-related readout if in scope | Not estimated: depends on S3 | Phase 0 |
+| 4. Region and dendrite methods | Automate layer outlines; build whatever the readouts (S2) require | Automatic outlines with a review step; dendrite-related readout if in scope | Not estimated: depends on S1 and S2 | Phase 0 |
 | 5. Full run | Read pass on all data; segmentation; quality-control sheets | Per-cell and per-section tables for all data; flagged failures | Compute is days; elapsed time is set by data transfer and review | Phases 1–4 |
 | 6. Statistics and handover | Per-animal summaries; statistical models; documentation; training | Results tables and figures; documented, version-controlled pipeline the lab can re-run | 1–2 weeks | Sample sheet, statistics design |
 
@@ -305,7 +307,7 @@ Phases 1 and 2 can start before every science question is closed, provided the r
 
 | Risk | Consequence | Mitigation |
 |---|---|---|
-| Goal mismatch: dendrites are the goal but all work targets cell bodies | Effort goes into the wrong measurement | Resolve S3 before choosing methods |
+| Goal mismatch: dendrites are the goal but all work targets cell bodies | Effort goes into the wrong measurement | Resolve S1 and S2 before choosing methods |
 | Genotype-dependent counting bias from brightness thresholds | A false biological finding | Score errors by genotype and age; prefer methods that do not rely on absolute brightness |
 | Read pass discards something needed later (z-planes, a channel) | A second pass over 80 TB | Decide K1–K3 first; keep z-profiles for all channels; pilot on a subset |
 | Channel identities wrong or inconsistent across experiments | Invalid results | Written marker table from the researcher |
