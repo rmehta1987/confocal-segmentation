@@ -88,5 +88,6 @@ dependencies:
     - scipy==1.18.1
     - tifffile==2026.12.12
     - torch==2.14.1+cu126
+    - torchvision==0.29.1+cu126
 
 prefix: "/project/rcc/mehta5/Confocal/.confocal"

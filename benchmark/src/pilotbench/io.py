@@ -136,11 +136,25 @@ def write_labels(path: str | os.PathLike, labels: np.ndarray, voxel_um: tuple[fl
     """
     if labels.max(initial=0) > np.iinfo(np.uint16).max:
         raise OverflowError(f"{path}: {labels.max()} labels exceed uint16")
+    write_stack(path, labels.astype(np.uint16, copy=False), voxel_um)
+
+
+def write_stack(path: str | os.PathLike, stack: np.ndarray, voxel_um: tuple[float, float, float]) -> None:
+    """Write a uint16 (Z, Y, X) stack as a calibrated ImageJ TIFF.
+
+    Also used to hand Fiji one channel of a crop: headless Fiji cannot get an image back
+    from the Bio-Formats Importer, but opens a plain ImageJ TIFF with `open()`.
+
+    Args:
+        voxel_um: (dz, dy, dx) in µm, stored as ImageJ calibration.
+    """
+    if stack.dtype != np.uint16:
+        raise TypeError(f"{path}: expected uint16, got {stack.dtype}")
     dz, dy, dx = voxel_um
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     tifffile.imwrite(
         path,
-        labels.astype(np.uint16, copy=False),
+        stack,
         imagej=True,
         resolution=(1.0 / dx, 1.0 / dy),
         metadata={"axes": "ZYX", "spacing": dz, "unit": "um"},
@@ -148,8 +162,17 @@ def write_labels(path: str | os.PathLike, labels: np.ndarray, voxel_um: tuple[fl
 
 
 def read_labels(path: str | os.PathLike) -> np.ndarray:
-    """Read a label TIFF as a (Z, Y, X) integer array."""
+    """Read a label TIFF as a (Z, Y, X) integer array.
+
+    MorphoLibJ's Label Size Filtering writes 32-bit float labels; they are cast to int64
+    after checking every value is integral, so a real intensity image passed by mistake
+    fails here instead of being binned into nonsense labels.
+    """
     arr = tifffile.imread(path)
+    if np.issubdtype(arr.dtype, np.floating):
+        if not np.all(np.mod(arr, 1) == 0) or arr.min() < 0:
+            raise ValueError(f"{path}: float image is not a label image")
+        arr = arr.astype(np.int64)
     return arr[np.newaxis] if arr.ndim == 2 else arr
 
 

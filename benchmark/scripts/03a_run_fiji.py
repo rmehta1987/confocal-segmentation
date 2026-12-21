@@ -13,20 +13,19 @@ import subprocess
 import sys
 from pathlib import Path
 
-from pilotbench.io import ResourceMonitor, host_info, load_config, read_labels
+from pilotbench.io import ResourceMonitor, host_info, load_config, read_labels, read_ome_tiff, write_stack
 from pilotbench.runner import crop_context, finalize, write_runtime
 
 MACRO = Path(__file__).with_name("03a_fiji_segment.ijm")
 
 
-def macro_args(cfg: dict, crop_path: Path, out_dir: Path, ctx) -> str:
-    """Build the `k=v;...` argument string the macro parses (channels are 1-based in ImageJ)."""
+def macro_args(cfg: dict, soma_in: Path, nuc_in: Path, out_dir: Path, ctx) -> str:
+    """Build the `k=v;...` argument string the macro parses."""
     f = cfg["fiji"]
     kv = {
-        "input": crop_path,
+        "soma_in": soma_in,
+        "nuc_in": nuc_in,
         "outdir": out_dir,
-        "soma_ch": cfg["channels"]["soma"] + 1,
-        "nuc_ch": cfg["channels"]["nucleus"] + 1,
         "aniso": ctx.dz_um / ctx.dx_um,
         "dx": ctx.dx_um,
         "dz": ctx.dz_um,
@@ -52,12 +51,19 @@ def main() -> int:
     out_dir = Path(cfg["paths"]["out_dir"]) / "results" / "fiji" / args.crop
     out_dir.mkdir(parents=True, exist_ok=True)
     fiji = Path(cfg["paths"]["fiji_dir"]) / "ImageJ-linux64"
+    soma_in, nuc_in = out_dir / "fiji_in_soma.tif", out_dir / "fiji_in_nuc.tif"
     cmd = [
         str(fiji), "--headless", "--console", f"--mem={cfg['fiji']['heap_gb']}g",
-        "-macro", str(MACRO), macro_args(cfg, crop_path, out_dir, ctx),
+        "-macro", str(MACRO), macro_args(cfg, soma_in, nuc_in, out_dir, ctx),
     ]
     with ResourceMonitor() as mon:
-        proc = subprocess.run(cmd, capture_output=True, text=True, env=os.environ.copy())
+        # Same reader as Cellpose, inside the timed block, so both methods pay the same I/O.
+        vol = read_ome_tiff(crop_path)
+        voxel = (ctx.dz_um, ctx.dy_um, ctx.dx_um)
+        write_stack(soma_in, vol.data[:, cfg["channels"]["soma"]], voxel)
+        write_stack(nuc_in, vol.data[:, cfg["channels"]["nucleus"]], voxel)
+        # Timeout guards against a JVM that never exits after the macro (seen on Midway3).
+        proc = subprocess.run(cmd, capture_output=True, text=True, env=os.environ.copy(), timeout=cfg["fiji"]["timeout_s"])
         (out_dir / "fiji.log").write_text(proc.stdout + "\n--- stderr ---\n" + proc.stderr)
         # The legacy launcher can exit 0 after a macro error, so require the macro's own marker.
         if "FIJI_DONE" not in proc.stdout or not (out_dir / "raw_soma.tif").exists():

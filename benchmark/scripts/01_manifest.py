@@ -20,9 +20,13 @@ from pilotbench.manifest import build_records, find_tiles, overlap_check, parse_
 
 
 def bftools_version() -> str:
-    """Return the Bio-Formats version bftools reports, to compare with Fiji's 8.1.1."""
+    """Return the Bio-Formats version bftools reports, to compare with Fiji's 8.1.1.
+
+    Only stdout is read: the JVM prints a "Picked up _JAVA_OPTIONS" notice on stderr.
+    """
     out = subprocess.run(["showinf", "-version"], capture_output=True, text=True)
-    return (out.stdout + out.stderr).strip().splitlines()[-1] if (out.stdout + out.stderr).strip() else "unknown"
+    lines = [ln for ln in out.stdout.splitlines() if "ersion" in ln]
+    return " / ".join(lines) or "unknown"
 
 
 def main() -> int:
@@ -43,8 +47,8 @@ def main() -> int:
     print(f"bftools: {bftools_version()} | tiles: {len(tiles)} | omp2info sections: {len(grids)}")
 
     def one(tile: Path):
-        xml = run_showinf(tile, out / "omexml" / f"{tile.stem}.ome.xml")
-        return build_records(tile, xml, grids)
+        xml, dump = run_showinf(tile, out / "omexml" / tile.stem)
+        return build_records(tile, xml, grids, dump)
 
     # showinf is a JVM start plus a header read; threads just overlap the subprocesses.
     with ThreadPoolExecutor(args.workers) as pool:
@@ -55,8 +59,8 @@ def main() -> int:
     sources = manifest["stage_source"].value_counts().to_dict()
     print(manifest.head(3).T.to_string())
     print(f"stage_source counts: {sources}")
-    if set(sources) - {"ome_plane", "ome_stagelabel"}:
-        print("WARNING: stage positions not in OME-XML for some tiles; using fallback (plan §4.1 step 3).")
+    if any(not str(k).startswith(("ome_plane", "ome_stagelabel")) for k in sources):
+        print("WARNING: X/Y stage positions not in OME-XML; using the nominal omp2info grid (plan §4.1 step 3c).")
     print(f"significant_bits: {sorted(manifest['significant_bits'].dropna().unique().tolist())}")
 
     s = cfg["sizes_um"]
@@ -71,6 +75,16 @@ def main() -> int:
             f"{ov['overlap_um'].median():.1f} µm, source {ov['stage_source'].mode().iat[0]}\n"
             f"  vs 95th-pct soma {s['soma_d95']} µm: {'PASS' if mn >= s['soma_d95'] else 'FAIL'}\n"
             f"  vs spec max soma {s['spec_soma_max']} µm: {'PASS' if mn >= s['spec_soma_max'] else 'FAIL'}"
+        )
+    # The nominal grid only restates the metadata's 10% overlap, so the researcher's
+    # registration-measured step (fallback d) is judged too; neither is a stage measurement.
+    px = float(manifest["dx_um"].iloc[0])
+    for step in cfg["overlap"]["measured_step_px"]:
+        ov_px = float(manifest["size_x"].iloc[0]) - step
+        print(
+            f"OVERLAP (researcher's measured step {step} px): {ov_px:.1f} px = {ov_px * px:.1f} µm -> "
+            f"vs 95th-pct soma {'PASS' if ov_px * px >= s['soma_d95'] else 'FAIL'}, "
+            f"vs spec max {'PASS' if ov_px * px >= s['spec_soma_max'] else 'FAIL'}"
         )
     print(f"wrote {out / 'tiles_manifest.csv'}")
     return 0

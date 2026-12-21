@@ -31,8 +31,10 @@ class TileRecord:
     Attributes:
         stage_x_um, stage_y_um, stage_z_um: tile origin on the stage in µm; None when no
             source had it. Axis sign relative to image axes is unverified (plan §5).
-        stage_source: which fallback produced the stage position (plan §4.1 step 3):
-            `ome_plane`, `ome_stagelabel`, `original_metadata`, `omp2info_nominal`, or `none`.
+        stage_source: which fallback produced the X/Y stage position (plan §4.1 step 3):
+            `ome_plane`, `ome_stagelabel`, `omp2info_nominal`, or `none`; suffixed
+            `+orig_z` when Z came from the original metadata. These `.oir` files carry no
+            X/Y stage position at all, so X/Y are the nominal grid (verified 2026-12-21).
         significant_bits: OME `SignificantBits`; tells whether the detector filled 12 or
             16 bits, which the spec assumed but nobody verified (plan §3).
     """
@@ -72,31 +74,41 @@ def find_tiles(raw_dir: str | os.PathLike, section: str | None = None) -> list[P
     return out
 
 
-def run_showinf(tile: Path, xml_out: Path, *, omexml_only: bool = True, timeout_s: int = 600) -> str:
-    """Run `showinf -nopix` on one tile and save the XML (or full dump) it prints.
+def run_showinf(tile: Path, out_stem: Path, *, timeout_s: int = 600) -> tuple[str, str]:
+    """Run `showinf -nopix -omexml` once on a tile; save and return (OME-XML, original-metadata dump).
 
+    One call gives both: the vendor's original metadata (printed first) and the OME-XML
+    (appended by `-omexml`). The original metadata is fallback (b) of plan §4.1 and is the
+    only source of the stage Z origin for these `.oir` files: verified on G003_0001, the
+    OME-XML has no Plane positions or StageLabel, and the dump has `zPosition` but no X/Y.
     `-no-upgrade` stops bftools from checking the network on every call, which is slow
-    and fails on compute nodes without internet. Log lines that bftools prints before the
-    XML are stripped so the saved file parses.
+    and fails on compute nodes without internet.
 
     Args:
-        omexml_only: True gives the OME-XML (`-omexml-only`); False gives the full text
-            dump including the vendor's original metadata, which is fallback (b) for
-            stage positions.
+        out_stem: path without suffix; writes `<stem>.ome.xml` and `<stem>.orig.txt`.
     """
-    cmd = ["showinf", "-nopix", "-no-upgrade"]
-    cmd += ["-omexml-only"] if omexml_only else ["-omexml"]
-    cmd.append(str(tile))
+    cmd = ["showinf", "-nopix", "-no-upgrade", "-omexml", str(tile)]
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s, check=True)
     text = proc.stdout
-    if omexml_only:
-        start = min((i for i in (text.find("<?xml"), text.find("<OME")) if i >= 0), default=-1)
-        if start < 0:
-            raise RuntimeError(f"showinf printed no OME-XML for {tile}:\n{proc.stderr[-2000:]}")
-        text = text[start:]
-    xml_out.parent.mkdir(parents=True, exist_ok=True)
-    xml_out.write_text(text)
-    return text
+    start = min((i for i in (text.find("<?xml"), text.find("<OME")) if i >= 0), default=-1)
+    if start < 0:
+        raise RuntimeError(f"showinf printed no OME-XML for {tile}:\n{proc.stderr[-2000:]}")
+    xml, dump = text[start:], text[:start]
+    out_stem.parent.mkdir(parents=True, exist_ok=True)
+    Path(f"{out_stem}.ome.xml").write_text(xml)
+    Path(f"{out_stem}.orig.txt").write_text(dump)
+    return xml, dump
+
+
+# Olympus FV original-metadata key for the stack's first-plane stage Z, in µm
+# (verified: 6431.995 start, 6444.145 end = 27 x 0.45 µm on G003_0001).
+_ORIG_Z_RE = re.compile(r"^acquisitionValue zPosition:\s*([-+0-9.eE]+)", re.M)
+
+
+def parse_original_z(dump: str) -> float | None:
+    """Return the stage Z of the first plane (µm) from the original-metadata dump, or None."""
+    m = _ORIG_Z_RE.search(dump)
+    return float(m.group(1)) if m else None
 
 
 def parse_omexml(xml_text: str) -> list[dict]:
@@ -221,16 +233,24 @@ def parse_omp2info(path: str | os.PathLike) -> list[SectionGrid]:
     return grids
 
 
-def build_records(tile: Path, xml_text: str, grids: list[SectionGrid]) -> list[TileRecord]:
-    """Combine OME-XML fields and the omp2info grid into manifest rows for one tile."""
+def build_records(tile: Path, xml_text: str, grids: list[SectionGrid], orig_dump: str = "") -> list[TileRecord]:
+    """Combine OME-XML fields, the original-metadata Z and the omp2info grid into manifest rows.
+
+    `stage_source` describes X/Y. When X/Y come from the nominal grid, Z still comes from
+    the original metadata, and the source reads `omp2info_nominal+orig_z`.
+    """
     m = TILE_RE.match(tile.name)
     grid = next((g for g in grids if tile.name in g.index), None)
     xi, yi = grid.index[tile.name] if grid else (None, None)
+    z_orig = parse_original_z(orig_dump) if orig_dump else None
     records = []
     for row in parse_omexml(xml_text):
         if row["stage_source"] == "none" and grid is not None:
             row["stage_x_um"], row["stage_y_um"] = grid.nominal_xy_um(tile.name)
             row["stage_source"] = "omp2info_nominal"
+        if row["stage_z_um"] is None and z_orig is not None:
+            row["stage_z_um"] = z_orig
+            row["stage_source"] += "+orig_z"
         aniso = row["dz_um"] / row["dx_um"] if row["dz_um"] and row["dx_um"] else None
         records.append(
             TileRecord(

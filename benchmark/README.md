@@ -45,14 +45,14 @@ ls tools/Fiji/plugins | grep -E 'MorphoLibJ|mcib3d'
 ls ~/.cellpose ~/.imagej 2>&1 | head -2    # should not exist: caches live in /project
 ```
 
-## Smoke tests (run now, in order)
+## Smoke tests (all passed on 2026-12-21; results in plan §10)
 
 Run each from the repository root, because the jobs use `$SLURM_SUBMIT_DIR`.
 
 | Step | Command | Success looks like |
 |---|---|---|
 | 1 | `sbatch --export=ALL,SMOKE=1 benchmark/slurm/01_manifest.sbatch` | the log shows 1024 x 1024 x 28, 4 channels, uint16, dx 0.3107, dz 0.45, a `stage_source`, and `significant_bits` |
-| 1 (full) | `sbatch benchmark/slurm/01_manifest.sbatch` | reads metadata only for all 98 G003 tiles; prints OVERLAP CHECK PASS/FAIL (FAIL is expected and is a finding, plan §4.1) |
+| 1 (full) | `sbatch benchmark/slurm/01_manifest.sbatch` | reads metadata only for all 98 G003 tiles (~5 min); prints the overlap check for the nominal grid and for the researcher's measured step (the `.oir` files hold no X/Y stage position; plan §4.1) |
 | 2 | `sbatch --export=ALL,CROPS=smoke_G003_0050 benchmark/slurm/02_crops.sbatch` | `crops/smoke_G003_0050/image.ome.tiff` with shape ZCYX 28 x 4 x 512 x 512, uint16, voxel sizes kept; a row in `intensity_stats.csv`; raw folder unchanged |
 | 3a | `sbatch --export=ALL,CROP=smoke_G003_0050 benchmark/slurm/03a_fiji.sbatch` | `results/fiji/smoke_G003_0050/{soma_mask.tif,nuc_mask.tif,links.csv,runtime.json}` |
 | 3b | `sbatch --export=ALL,CHECK_ONLY=1 benchmark/slurm/03b_cpsam.sbatch` | `CHECK_OK`; the log names the RTX 6000 and shows sm_75 in the arch list |
@@ -86,5 +86,6 @@ The masks from smoke runs use default parameters and may be poor. Smoke runs sho
 - Raw data are read-only. Step 2 fails if anything in the raw folder changes.
 - Data stay uint16 end to end, never rescaled to 8-bit.
 - Crops are saved with all 4 channels, because `bfconvert -channel` takes only one index. Channel indices are selected from `channels:` in the config: 0 is DAPI, 1 is the PC marker.
+- Fiji never opens the OME-TIFF itself: in headless mode the Bio-Formats Importer returns no image. `03a_run_fiji.py` reads the crop with the same Python reader Cellpose uses and hands Fiji one calibrated uint16 stack per channel. The macro ends with `System.exit(0)` because `run("Quit")` left the JVM hanging.
 - Only X/Y border-touching objects are removed. Z-touching objects are kept and flagged `touches_z`, because the stack is thinner than a soma.
 - Docstrings follow the Google style and the comment guide in `L2LGWAS_DFE/.claude/comments.md`: they cite plan sections rather than restating them.

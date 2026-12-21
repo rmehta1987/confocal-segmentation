@@ -48,6 +48,7 @@ hardware:
 fiji:                     # baseline defaults; tuned on tuning crops only, then frozen (plan §4.3)
   threads: 8
   heap_gb: 16
+  timeout_s: 1800
   soma:
     rolling_ball_px: 78      # ~95th-percentile soma diameter in px
     gauss_sigma_xy: 2.0

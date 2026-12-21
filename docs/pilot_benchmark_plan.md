@@ -50,12 +50,12 @@ How to read this document:
 | C3, C4 | Not used | Out of scope |
 | Soma diameter | Median 16.6 µm (53 px); 5–95% range 11.8–24.2 µm (38–78 px). Equivalent-circle diameters computed from the hand-checked 2D areas (median 216 µm², 5–95% 110–459 µm², 4,149 PCs) | Areas verified as cited in a macro (`all_PCs.csv` is missing, D8); diameters (inferred) |
 | Nucleus diameter | 8–10 µm (26–32 px) as a starting value | (inferred); Open (Q3) |
-| Bit depth actually used | Unknown. The container is uint16; the spec assumed 12-bit | Open; measured in steps 1–2 |
-| Tile overlap | Metadata: 10%. Measured by the researcher's registration: step 972.6 / 975.5 px, so overlap ≈ 49–51 px ≈ 15–16 µm (~5%) | Both verified as stated; they disagree. Step 1 measures it from stage positions |
+| Bit depth actually used | **Not 12-bit.** On the smoke crop (G003_0050), the PC-marker channel reaches 65,535 (p99 13,376) and DAPI reaches 16,233 (p99 1,862). OME `SignificantBits` = 16 on all 98 G003 tiles. A small fraction of PC-marker voxels (~1e-6) sits at the 16-bit ceiling | Verified on one crop (2026-12-21); re-check on every pilot crop |
+| Tile overlap | Metadata: 10% (nominal grid: 31.8 µm, 102 px). Researcher's registration: step 972.6 / 975.5 px, so overlap ≈ 48–51 px ≈ 15–16 µm (~5%) | Both verified as stated; they disagree. **The `.oir` files hold no X/Y stage position** (not in the OME-XML, not in the original metadata), so step 1 cannot measure the overlap from metadata (section 4.1) |
 | GPU node | `midway3-0282`: 4 x Quadro RTX 6000 24 GB (Turing), 48 cores (2 x Xeon Gold 6248R), 180 GB RAM usable by Slurm | Verified (scontrol) |
 | CPU nodes | `amd` partition: 128 cores, ~250 GB RAM per node, no GPU | Verified (sinfo) |
 | Allowed hardware | Only `midway3-0282` or the `amd` partition | User constraint |
-| Foundation model | Cellpose 4.x with the Cellpose-SAM (`cpsam`) weights; micro-sam is the fallback. Exact versions are pinned in `benchmark/env/environment.yml` after installation | Choice; not yet installed |
+| Foundation model | Cellpose 4.2.1.1 with the Cellpose-SAM (`cpsam`) weights (1.15 GB, cached under `/project`); micro-sam is the fallback. Exact versions in `benchmark/env/requirements.lock.txt` | Installed and run once on the GPU node (section 10) |
 | Output directory | `/scratch/midway3/mehta5/confocal_pilot/` (does not exist yet) | Choice |
 | Code | `benchmark/` in this repository (section 6.1) | Being built in parallel |
 
@@ -70,11 +70,11 @@ Where a measured fact contradicts the spec, the fact wins.
 | "125 GB dataset" | No fixed size. One tile ≈ 255 MB; G003 = 98 tiles ≈ 25 GB; one full slide = 353 tiles ≈ 90 GB; project ≈ 80 TB | 125 GB matches nothing measured. Tile counts are verified from `matl.omp2info` (77 + 75 + 98 + 103) |
 | "125 GB runtime projection" | Projection is a function of tile count, reported for (i) one slide, 353 tiles, and (ii) ~314,000 tiles | (ii) assumes all 80 TB is raw tiles, which is (inferred) (D1) |
 | Soma diameter 25–35 µm | 16.6 µm median, 11.8–24.2 µm 5–95% | From the lab's own hand-checked areas. These are 2D cross-sections, so the true 3D diameter may be larger; the spec's range is still likely too large (Q2) |
-| Overlap check "confirms" no-stitch deduplication (overlap > 35 µm) | The check is **expected to fail**: ≈ 16 µm overlap is below the 95th-percentile soma (24 µm) and near the median | See section 4.1 for the consequence |
+| Overlap check "confirms" no-stitch deduplication (overlap > 35 µm) | **It fails on the measured step.** The nominal grid gives 31.8 µm: that passes against the 24.2 µm 95th-percentile soma and fails against the spec's 35 µm. The researcher's measured 15–16 µm fails both. Metadata cannot settle which is true | See section 4.1 for the consequence |
 | 12-bit data, values 0–4095 | Bit depth is measured, not assumed. Data stay uint16 and are never rescaled to 8-bit | The researcher's thresholds (2000; 3000 and up; 16000–24000) were chosen on cellSens 16-bit exports, which suggests values above 4095 at least in exports |
 | "Full Purkinje Z-thickness" | All 28 planes | The stack (~12.5 µm) is thinner than a soma (~17 µm), so there is no sub-range to choose |
 | Remove X/Y border-touching somata | Same, and never remove Z-touching objects; flag them with `touches_z` | Most somata touch the top or bottom plane. Removing them would remove nearly everything |
-| `bftools` (`showinf`, `bfconvert`) assumed available | Installed into the project mamba environment | Not on PATH on Midway3 (verified) |
+| `bftools` (`showinf`, `bfconvert`) assumed available | bftools 8.1.1 (same Bio-Formats as Fiji) from the GitHub release, under `tools/bftools` | Not on PATH on Midway3, and downloads.openmicroscopy.org is unreachable from the cluster (verified) |
 | 3D ImageJ Suite or MorphoLibJ assumed available | Installed into a user copy of Fiji through update sites | The shared `fiji` module has neither (verified). It has only 3D Objects Counter |
 | "Cellpose 4.2+ cpsam_v2" | "Cellpose 4.x with `cpsam`"; exact version and weights file recorded after install | Version and weights names were not verified |
 | One Linux node with N GPUs and CPU cores | Fiji on `amd` (128 cores), Cellpose on `midway3-0282` (1 of 4 GPUs) | Hardware constraint. The two methods run on different nodes, so the comparison is in node-hours (section 4.4) |
@@ -104,13 +104,13 @@ All commands live in `benchmark/README.md`. Outputs go under `/scratch/midway3/m
 1. For each tile run `showinf -nopix -no-upgrade -omexml-only <tile>.oir` and save the XML.
 2. Parse into `tiles_manifest.csv`: `tile_id`, `path`, `section`, `series_id`, `size_x/y/z/c/t`, `dtype`, `significant_bits`, `dx_um`, `dy_um`, `dz_um`, `anisotropy`, `stage_x_um`, `stage_y_um`, `stage_z_um`, `stage_source`, `x_index`, `y_index`, `channel_names`, `file_bytes`.
 3. Stage position, in order of preference, with the source recorded in `stage_source`:
-   - a. `Plane PositionX/Y/Z` or `StageLabel` in the OME-XML. **Not yet checked.**
-   - b. The full `showinf -nopix` original-metadata dump.
+   - a. `Plane PositionX/Y/Z` or `StageLabel` in the OME-XML. **Checked: absent** on all 98 G003 tiles.
+   - b. The full `showinf -nopix` original-metadata dump. **Checked: Z only** (`acquisitionValue zPosition`, e.g. 6431.995 µm on G003_0001, and the stack end 12.15 µm higher). No X/Y. Step 1 uses it for `stage_z_um`.
    - c. `matl.omp2info`: per-section `areaLeft` / `areaTop` / `areaWidth` plus each tile's `xIndex` / `yIndex`. Verified present; `areaWidth` is 318198, which matches the 318 µm field of view if the unit is nm (inferred). This gives a nominal grid only, built on the 10% overlap that the registration contradicts.
    - d. The researcher's measured step (972.6 / 975.5 px). Warn loudly if the script falls back to c or d.
 4. Overlap check. For every pair of grid neighbours: `overlap_um = tile_width_um − |stage step|`. Write one row per pair to `overlap_check.csv` and compare the minimum against (i) the 95th-percentile soma diameter from `config/pilot.yaml` (24.2 µm) and (ii) the spec's 35 µm. Print PASS or FAIL. A FAIL is a finding to report, not an error that stops the pilot.
 
-**Expected result and its consequence (not built in this pilot).** If the overlap is ~16 µm, as the registration says, the check fails. A soma cut by a tile edge is then not guaranteed to be complete in the neighbouring tile, and "drop border-touching somata, keep the complete copy from the neighbour" does not work on its own. Rough size of the problem (inferred, from the 2D diameters and a ~302 µm step): a soma of diameter d is incomplete in both tiles when its centre falls in a strip of width d − overlap, so about 0.4% of median-size somata and about 3% of 95th-percentile somata per axis. The loss is small but biased toward large somata. The later tile-level design therefore needs:
+**Result (2026-12-21) and its consequence (not built in this pilot).** All 98 G003 tiles fell back to (c) + (b): `stage_source = omp2info_nominal+orig_z`. The nominal grid gives 31.8 µm everywhere, which only restates the metadata's 10%. The researcher's measured step gives 15–16 µm and fails against both soma sizes. The true overlap can be settled only from the images: a registration of a few neighbour pairs, or the researcher's registration output. If the overlap is ~16 µm, as the registration says, the check fails. A soma cut by a tile edge is then not guaranteed to be complete in the neighbouring tile, and "drop border-touching somata, keep the complete copy from the neighbour" does not work on its own. Rough size of the problem (inferred, from the 2D diameters and a ~302 µm step): a soma of diameter d is incomplete in both tiles when its centre falls in a strip of width d − overlap, so about 0.4% of median-size somata and about 3% of 95th-percentile somata per axis. The loss is small but biased toward large somata. The later tile-level design therefore needs:
 
 - border-touching somata kept and flagged as partial, not deleted;
 - an ownership rule: among copies of one soma in neighbouring tiles (matched by global centroid within about one soma radius), keep the copy whose centroid is farthest from its tile edge (`edge_dist_px`);
@@ -262,11 +262,11 @@ The sign and direction of the stage axes relative to image axes are not verified
 benchmark/
   README.md                     copy-paste commands per step
   config/pilot.yaml             paths, channels, voxel sizes, diameters, crop list
-  env/environment.yml           pinned mamba env (python, cellpose, torch, tifffile,
-                                scikit-image, scipy, pandas, bftools, openjdk)
+  env/create_env.sh             mamba env .confocal (python 3.12, openjdk 21) + pinned pip layer
+  env/requirements*.txt, environment.lock.yml   pins and resolved versions
   env/_hpc_env.sh               sourced by every sbatch script; guards CONDA_PREFIX; sets caches
-  env/setup_fiji.sh             user Fiji copy + IJPB-plugins + 3D ImageJ Suite update sites
-  src/pilotbench/               manifest.py, crops.py, linking.py, metrics.py, io.py
+  env/setup_tools.sh            bftools 8.1.1 + user Fiji copy with IJPB-plugins and 3D ImageJ Suite
+  src/pilotbench/               manifest.py, crops.py, linking.py, metrics.py, io.py, runner.py, synthetic.py
   scripts/01_manifest.py        showinf OME-XML -> tiles_manifest.csv + overlap check
   scripts/02_extract_crops.py   writes and runs bfconvert -series -crop commands from config
   scripts/03a_fiji_segment.ijm, 03a_run_fiji.py    CPU baseline
@@ -277,16 +277,20 @@ benchmark/
 
 ### 6.2 Python environment
 
-- `module load python/miniforge-25.3.0`, then a project-local mamba environment built from `env/environment.yml`, following scoping.md section 5.1. Here the sourced script is `benchmark/env/_hpc_env.sh`; it stops with an error if `CONDA_PREFIX` is not the project environment.
-- After the first successful install, export the resolved versions (python, cellpose, torch, CUDA build, bftools / Bio-Formats) back into `environment.yml`. Until then no version in this document is a fact.
+- Built with mamba, following `L2LGWAS_DFE/.flowdfe`: `benchmark/env/create_env.sh` runs `mamba create --prefix /project/rcc/mehta5/Confocal/.confocal python=3.12 openjdk=21` and then pip-installs `env/requirements.txt`. Every job sources `benchmark/env/_hpc_env.sh`, which stops with an error if `CONDA_PREFIX` is not `.confocal`; `gpu` adds `cuda/12.6`.
+- Resolved versions (verified 2026-12-21; full lists in `env/requirements.lock.txt` and `env/environment.lock.yml`): Python 3.12.16, torch 2.14.1+cu126, torchvision 0.29.1+cu126, cellpose 4.2.1.1, numpy 2.5.5, scikit-image 0.26.0, tifffile 2026.12.12. torchvision must be pinned to the +cu126 build: the PyPI wheel fails to load against this torch (`operator torchvision::nms does not exist`).
 - **Home quota is nearly full (verified by the user).** Every cache goes under `/project` or `/scratch`, set in `_hpc_env.sh`: conda package cache, pip cache, model weights (Cellpose, torch, Hugging Face), and the general cache directory. The smoke tests check that nothing new appears in home.
-- PyTorch support for Turing GPUs in the installed build is (inferred); the step 3 smoke test verifies it.
+- Turing support: verified. On midway3-0282 (driver 580.178.04) torch reports compute capability 7.5, and `sm_75` is in its arch list.
 
 ### 6.3 Fiji
 
 - Shared module `fiji/20260307-1417`: runs headless, Bio-Formats 8.1.1, has 3D Objects Counter. Verified. It lacks MorphoLibJ and the 3D ImageJ Suite (`mcib3d`). Verified.
-- `env/setup_fiji.sh` makes a user copy of Fiji under `/project` and enables the IJPB-plugins and 3D ImageJ Suite update sites. Record the plugin versions.
-- No `xvfb-run` on Midway3 (verified), so every plugin call must work with `--headless`. Whether the chosen watershed commands do is (inferred) and is the main thing the Fiji smoke test checks.
+- `env/setup_tools.sh` copies the shared Fiji to `tools/Fiji` and enables the IJPB-plugins and 3D ImageJ Suite update sites. Installed (verified): MorphoLibJ 1.6.5, mcib3d 4.1.8, ImageJ 2.16.0/1.54p, Java 1.8.0_452, Bio-Formats 8.1.1. The updater also refreshed the copy's core jars, so the copy is no longer identical to the module.
+- Launch with `ImageJ-linux64`. The newer `fiji-linux-x64` launcher needs glibc 2.34, and EL8 has 2.28.
+- Headless behaviour (verified): MorphoLibJ "Distance Transform Watershed 3D" and "Label Size Filtering" run with `--headless`. Three workarounds are in place:
+  - The Bio-Formats Importer returns no image, so the driver writes one calibrated uint16 ImageJ stack per channel with the same Python reader Cellpose uses.
+  - `run("Quit")` left the JVM alive for 55 min, so the macro ends with `System.exit(0)`.
+  - Label Size Filtering writes 32-bit float labels, which the reader casts to integers after a check.
 
 ### 6.4 Slurm
 
@@ -364,3 +368,26 @@ Only questions that affect soma and nucleus segmentation.
 | Q11 | Should a PC whose soma is cut by the section or by a tile edge be counted? Counted once per section? | Sets border and partial-soma rules for the later tile-level pipeline | S7 |
 | Q12 | Will the results be used only for academic work? | Cellpose-SAM weights licence | — |
 | Q13 | Is the copy on Midway3 scratch the only copy of this slide? | Scratch is purged; raw data should have a backup | D6 |
+
+---
+
+## 10. Setup and smoke-test status (2026-12-21)
+
+All of the following ran on the allowed hardware only. **These are smoke tests: the masks come from default, untuned parameters, on a crop chosen without looking at the tissue. No number here is a benchmark result.** Wall-clock times include cold starts (weights download, JVM start).
+
+| Step | Job (node) | Result |
+|---|---|---|
+| Env + tools | login node | `.confocal` built; bftools 8.1.1; user Fiji with MorphoLibJ and the 3D Suite. Home quota freed first (old package caches deleted at the user's request) |
+| 1 smoke, then full | 65653192, 65653449 (`amd`) | 98 G003 tiles, metadata only, 5 min 19 s. 1024 x 1024 x 28 x 4, uint16, dx 0.31074 µm, dz 0.45 µm, anisotropy 1.448, SignificantBits 16. X/Y stage positions absent (nominal grid used); Z from original metadata. Overlap: 31.8 µm nominal, 15–16 µm measured (section 4.1) |
+| 2 smoke | 65653450 (`amd`) | `smoke_G003_0050` extracted, 28 x 4 x 512 x 512 uint16, voxel sizes kept, raw folder unchanged. **Intensities exceed 12 bits** (section 2) |
+| 3a smoke | 65656980 (`amd`, 8 cores) | Fiji ran headless after three fixes (section 6.3). Writes all four contract files. Defaults kept 15 somata, 21 nuclei, 2 links; 24 s, 1.1 GB RSS |
+| 3b check | 65653293 (`midway3-0282`) | Quadro RTX 6000, sm_75 supported, cpsam weights cached under `/project`, 3D eval with `use_bfloat16=False` ran |
+| 3b smoke | 65653453 (`midway3-0282`, 1 GPU) | Writes all four contract files. Defaults kept 45 objects in the soma run (likely not all PCs), 64 nuclei, 17 links; 463 s, peak VRAM 3.1 GB (torch) / 5.7 GB (device) |
+| 4 smoke | 65653197 (`amd`) | 8 unit tests pass. The synthetic case gives the hand-computed values: soma F1 0.889, nucleus F1 1.0, JTPR 0.4 |
+
+What the smoke runs already suggest, as things to check and not as results:
+
+- Fiji's default nuclei threshold and Cellpose's soma run both find objects that are probably not PC somata or PC nuclei. That is expected before tuning, and is why nuclei are scored only inside ground-truth somata.
+- The intensity range (PC marker up to 65,535) means any fixed threshold from the old 12-bit assumption would be wrong. The Fiji baseline uses automatic thresholds only.
+
+Next steps (unchanged from section 4, all blocked on people, not compute): pick the 6–8 crops from a preview; annotate the test crops (section 7); tune Fiji on the tuning crops; add a `fulltile` timing crop.

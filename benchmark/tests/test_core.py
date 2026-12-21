@@ -88,3 +88,24 @@ def test_bfconvert_rejects_window_outside_tile():
     spec = CropSpec("c", "t", 0, 600, 0, 512, 512, "standard", "tune")
     with pytest.raises(ValueError):
         bfconvert_command(spec, Path("a.oir"), Path("b.ome.tiff"), 1024, 1024)
+
+
+def test_read_labels_casts_float_labels_and_rejects_intensities(tmp_path):
+    # MorphoLibJ's Label Size Filtering writes float32 labels (seen in the Fiji smoke run).
+    import tifffile
+
+    from pilotbench.io import read_labels
+
+    tifffile.imwrite(tmp_path / "lab.tif", np.array([[[0, 1], [2, 2]]], np.float32))
+    assert read_labels(tmp_path / "lab.tif").dtype == np.int64
+    tifffile.imwrite(tmp_path / "img.tif", np.array([[[0.5, 1.0]]], np.float32))
+    with pytest.raises(ValueError):
+        read_labels(tmp_path / "img.tif")
+
+
+def test_parse_original_z_reads_olympus_zposition():
+    from pilotbench.manifest import parse_original_z
+
+    dump = "axis basePosition #1: 6431.995\nacquisitionValue zPosition: 6431.995\nzPosition zStagePosition: 6438.0\n"
+    assert parse_original_z(dump) == pytest.approx(6431.995)
+    assert parse_original_z("no z here") is None
