@@ -377,6 +377,16 @@ Only questions that affect soma and nucleus segmentation.
 
 ---
 
+## 9a. Project overview images (`Image_cache.zip`, read 2026-12-21)
+
+The researcher's zip holds 66 max-projected, downsampled RGB PNGs (~600 px per section, 8-bit): 47 sections from 17 experiments at `40x_` and 19 sections from 10 experiments at `60x_1_3x_`. Files with the same prefix share stains and acquisition settings (researcher). What they show:
+
+- **Placement verified.** `40x_2410_2414_5637_7474_A01_G003.png` matches our G003 mosaic built from grid indices (`scripts/preview_section.py`): same orientation, outline and missing tiles. The grid placement and axis signs, previously unverified, are right for this section.
+- **One animal per section (inferred).** The number of IDs in a prefix matches the sections present (e.g. `40x_7072` → G001 only; `5008_5285` → G001–G002; four IDs → up to G004), so each G00k is probably a different mouse. Confirm with the researcher. If true, our G001/G002/G004 sections are other animals on the same slide, which allows held-out-by-animal training crops for any fine-tuning.
+- **Large staining and quality variation between sections:** overall brightness and channel balance differ visibly (e.g. pale `7269…G004`, blue-washed `7102…G002`); tears, bubbles, folds, edge debris and skipped tiles (rectangular gaps, common at 60x). Parameters frozen on G003 may not transfer; external validity of a one-section pilot is weak (risk table), and a production run needs a tissue mask and empty-tile skip.
+- **60x_1_3x is a different resolution** (~0.16 µm/px, inferred from 40x → 60x x 1.3 zoom). The pilot covers 40x only; any method would need re-validation at 60x.
+- **Not usable for segmentation:** ~20x downsampled (a PC soma is ~3 px), 8-bit, max-projected, channel-to-colour mapping unknown. Useful as a free index of where the PC layer runs in every section, for placing crops in other experiments.
+
 ## 10. Setup and smoke-test status (2026-12-21)
 
 All of the following ran on the allowed hardware only. **These are smoke tests: the masks come from default, untuned parameters, on a crop chosen without looking at the tissue. No number here is a benchmark result.** The smoke crop turned out to lie at the tissue edge, mostly off tissue or in the molecular layer, with no PC somata in view (QC figure from `scripts/viz_crop.py`), so these runs test plumbing only.
