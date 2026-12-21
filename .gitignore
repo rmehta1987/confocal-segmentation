@@ -1,0 +1,6 @@
+.confocal/
+.cache/
+tools/
+__pycache__/
+*.pyc
+Image_cache.zip

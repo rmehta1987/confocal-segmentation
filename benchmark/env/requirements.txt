@@ -1,0 +1,15 @@
+# Pinned pip layer of the .confocal mamba env (python + openjdk come from mamba).
+# torch is the CUDA 12.6 build: cu126 wheels include Turing sm_75 (Quadro RTX 6000);
+# verified at runtime by slurm/smoke_gpu.sbatch via torch.cuda.get_arch_list().
+--extra-index-url https://download.pytorch.org/whl/cu126
+torch==2.14.1+cu126
+cellpose==4.2.1.1
+numpy
+scipy
+scikit-image
+tifffile
+pandas
+pyyaml
+psutil
+nvidia-ml-py
+pytest

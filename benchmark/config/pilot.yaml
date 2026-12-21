@@ -1,0 +1,79 @@
+# Pilot benchmark configuration: one file for every path, channel, size and parameter.
+# Sections and their sources: docs/pilot_benchmark_plan.md §2 (inputs) and §4 (steps).
+# ${VARS} are expanded from the environment (set by benchmark/env/_hpc_env.sh).
+
+paths:
+  raw_dir: /scratch/midway3/mehta5/40x_2410_2414_5637_7474/40x_2410_2414_5637_7474_Cycle   # read-only
+  omp2info: /scratch/midway3/mehta5/40x_2410_2414_5637_7474/40x_2410_2414_5637_7474_Cycle/matl.omp2info
+  out_dir: /scratch/midway3/mehta5/confocal_pilot
+  # Annotations are human work and scratch is purged (plan §7): keep them on /project.
+  gt_dir: ${CONFOCAL_ROOT}/annotations/gt
+  fiji_dir: ${CONFOCAL_ROOT}/tools/Fiji
+
+section: G003            # complete section on Midway3 (plan §2)
+
+channels:                # 0-based Bio-Formats indices (plan §2)
+  nucleus: 0             # C1 DAPI (verified from metadata)
+  soma: 1                # C2 Alexa 488 PC marker (calbindin is inferred; Q1)
+
+voxel_um:                # verified on one tile; step 1 re-reads them per tile
+  dx: 0.3107
+  dy: 0.3107
+  dz: 0.45
+
+sizes_um:
+  soma_d_median: 16.6    # equivalent diameter of the lab's 2D areas (inferred; Q2)
+  soma_d95: 24.2         # 95th percentile; used by the overlap check
+  spec_soma_max: 35.0    # the original spec's value, also checked
+  nucleus_d: 9.0         # 8–10 µm starting guess (inferred; Q3)
+
+overlap:
+  measured_step_px: [972.6, 975.5]   # researcher's registration (fallback d in plan §4.1)
+
+linking:
+  min_containment: 0.5   # fraction of a nucleus inside its soma to accept a link
+
+eval:
+  iou_thr: 0.5
+  nuc_gate_dilate_xy_px: 6     # ~2 µm; PC-nucleus gate around GT somata (plan §4.4)
+  decision_margin_pts: 5.0     # absolute JTPR points on the Hard bucket
+  projection_tiles:
+    one_slide: 353             # 77 + 75 + 98 + 103 tiles in matl.omp2info (verified)
+    project_80tb: 314000       # 80 TB / 255 MB, all-raw assumption (inferred; D1)
+
+hardware:
+  amd: {cores: 128, ram_gb: 250}
+  gpu_node: {name: midway3-0282, gpus: 4, vram_gb: 24, cores: 48, ram_gb: 180}
+
+fiji:                     # baseline defaults; tuned on tuning crops only, then frozen (plan §4.3)
+  threads: 8
+  heap_gb: 16
+  soma:
+    rolling_ball_px: 78      # ~95th-percentile soma diameter in px
+    gauss_sigma_xy: 2.0
+    threshold: Otsu          # auto threshold computed on the measured uint16 range
+    watershed_dynamic: 2.0   # MorphoLibJ distance-transform watershed dynamic
+    min_vol_um3: 300
+    max_vol_um3: 10000
+  nucleus:
+    rolling_ball_px: 40
+    gauss_sigma_xy: 1.0
+    threshold: Otsu
+    watershed_dynamic: 1.5
+    min_vol_um3: 50
+    max_vol_um3: 1000
+
+cellpose:                 # challenger (plan §4.3, 3b)
+  model: cpsam
+  do_3D: true
+  use_bfloat16: false     # Turing has no native bf16 (spec hard constraint 4)
+  batch_size: 8
+  pass_diameter: true     # cpsam often needs none; run both ways on tuning crops
+  flow_threshold: 0.4
+  cellprob_threshold: 0.0
+  fallback_2d: {do_3D: false, stitch_threshold: 0.25}   # only if 3D fails on Hard (plan §4.3)
+
+# Crops: final 6–8 are chosen by eye from a preview, before any segmentation is seen
+# (plan §4.2, deferred). Only the smoke crop exists now; it is not part of the benchmark.
+crops:
+  - {crop_id: smoke_G003_0050, tile_id: 40x_2410_2414_5637_7474_A01_G003_0050, x0: 256, y0: 256, w: 512, h: 512, bucket: standard, split: smoke}
