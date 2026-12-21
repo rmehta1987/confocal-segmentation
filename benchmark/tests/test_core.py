@@ -150,3 +150,24 @@ def test_prepare_gt_drops_nucleus_of_border_soma(tmp_path):
 
     assert r["n_soma_kept"] == 1 and r["n_pairs"] == 1
     assert read_labels(tmp_path / "nuc_mask.tif").max() == 1
+
+
+def test_nuclei_in_somata_finds_enclosed_dark_hole():
+    from pilotbench.nuclei import SomaNucleusParams, nuclei_in_somata
+
+    z, y, x = np.mgrid[0:12, 0:80, 0:80]
+    vox = (0.45, 0.31, 0.31)
+    r_soma = np.sqrt(((y - 40) * 0.31) ** 2 + ((x - 40) * 0.31) ** 2)
+    soma = np.zeros((12, 80, 80), np.uint16)
+    soma[r_soma < 9] = 1                           # 18 µm disc through all planes
+    pc = np.full(soma.shape, 100.0)
+    pc[soma == 1] = 1000.0
+    pc[r_soma < 4] = 300.0                          # 8 µm dark hole: the nucleus
+    nuc, diag = nuclei_in_somata(pc, soma, vox, SomaNucleusParams())
+    assert diag[0]["status"] == "ok"
+    assert 6.5 < diag[0]["max_d_um"] < 9.5
+    assert set(np.unique(nuc)) == {0, 1}
+
+    pc_solid = np.where(soma == 1, 1000.0, 100.0)  # no hole: no nucleus
+    nuc2, diag2 = nuclei_in_somata(pc_solid + np.random.default_rng(0).normal(0, 5, pc.shape), soma, vox, SomaNucleusParams())
+    assert nuc2.max() == 0 and diag2[0]["status"] != "ok"

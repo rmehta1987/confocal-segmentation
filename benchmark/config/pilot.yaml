@@ -54,6 +54,21 @@ postproc:                 # shared by every method, never applied to ground trut
   soma_vol_um3: [300, 10000]
   nuc_vol_um3: [50, 1000]
 
+soma_nuclei:              # scripts/05_soma_nuclei.py; same step for every method (pilotbench.nuclei)
+  # A PC nucleus is the enclosed dark region of the PC marker inside its soma (measured on the
+  # tuning crops 2026-12-21: dark in the PC marker, not brighter than cytoplasm in DAPI).
+  smooth_xy_um: 0.6
+  smooth_z_um: 0.45
+  erode_um: 1.0
+  max_rim_contact: 0.15
+  min_d_um: 5.0            # largest in-plane cross-section, equivalent diameter
+  max_d_um: 14.0
+  max_contrast: 0.7        # median PC inside candidate / rest of soma
+  min_region_vox: 2000
+  min_plane_vox: 200       # soma caps smaller than this per plane are left out
+  hole_frac: 0.6           # "dark" = below 0.6 x the soma's 75th percentile in that plane
+                           # (swept 0.4/0.5/0.6 on the tuning crops 2026-12-21)
+
 fiji:                     # baseline defaults; tuned on tuning crops only, then frozen (plan §4.3)
   # CPU count = the job's --cpus-per-task; the projection uses measured CPU use (cpus_used).
   heap_gb: 16

@@ -2,7 +2,7 @@
 
 For looking at results by eye (crop selection, smoke-test review, annotation checks); it
 computes no metric. Columns are the raw plane, then one per method (and `ground truth` if it
-exists). Row 1 is the PC marker (green) over DAPI (magenta) with soma outlines; row 2 is
+exists). Row 1 is the PC marker (green) over DAPI (magenta) with soma and nucleus outlines; row 2 is
 DAPI alone with nucleus outlines coloured by whether the nucleus is linked to a soma in
 that method's links.csv. Outline colours are fixed by role, so one legend fits every
 panel; a legend bar at the bottom also carries a scale bar. Writes a PNG with PIL only.
@@ -142,7 +142,11 @@ def main() -> int:
             continue
         s, n = read_labels(d / "soma_mask.tif"), read_labels(d / "nuc_mask.tif")
         linked = linked_nuclei(d)
-        rows[0].append(draw_outlines(top_img, s[z], {}, SOMA))
+        # Top row: soma outlines, then nucleus outlines on top, so a nucleus found as a dark
+        # hole in the PC marker is visible where it was found.
+        top = draw_outlines(top_img, s[z], {}, SOMA)
+        top = draw_outlines(top, n[z], {k: NUC_LINKED for k in linked}, NUC_UNLINKED)
+        rows[0].append(top)
         rows[1].append(draw_outlines(bot_img, n[z], {k: NUC_LINKED for k in linked}, NUC_UNLINKED))
         heads.append(f"{title}: {int(s.max())} somata, {int(n.max())} nuclei, {len(linked)} linked")
 
@@ -153,7 +157,7 @@ def main() -> int:
     legend = legend_bar(grid_w, vol.dx_um, z, nz, font)
     canvas = Image.new("RGB", (grid_w, top + 2 * (h + pad) + legend.height), "white")
     draw = ImageDraw.Draw(canvas)
-    for r, row_name in enumerate(("PC marker + DAPI\nsoma outlines", "DAPI\nnucleus outlines")):
+    for r, row_name in enumerate(("PC marker + DAPI\nsoma + nucleus\noutlines", "DAPI\nnucleus outlines")):
         draw.multiline_text((8, top + r * (h + pad) + h // 2 - 16), row_name, fill="black", font=font)
         for c, tile in enumerate(rows[r]):
             canvas.paste(Image.fromarray(tile), (left + c * (w + pad), top + r * (h + pad)))
