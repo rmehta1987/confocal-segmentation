@@ -195,7 +195,7 @@ def decide(
     """Apply the plan's go/no-go rule (§4.4) and return "fiji" or "vfm".
 
     Fiji wins only if its Hard-bucket linked JTPR is within `margin_pts` absolute
-    percentage points of the VFM's (inclusive) AND its projected node-hours for one slide
+    percentage points of the VFM's (inclusive) AND its projected node-hours for one section
     are lower. JTPRs are compared as exact fractions of pair counts: with ~20 pairs a gap
     of exactly 5 points is common, and float subtraction (0.80 - 0.75 = 0.0500...04) would
     flip the verdict on rounding.

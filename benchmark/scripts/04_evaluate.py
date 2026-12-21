@@ -165,7 +165,7 @@ def main() -> int:
     if proj is not None:
         proj.to_csv(ev / "runtime_projection.csv", index=False)
         hard = summary[summary.bucket == "hard"].set_index("method")
-        one = proj[proj.scope == "one_slide"].iloc[0]
+        one = proj[proj.scope == "one_section"].iloc[0]
         lines += ["## Runtime projection", "", proj.to_string(index=False), ""]
         try:
             verdict = M.decide(

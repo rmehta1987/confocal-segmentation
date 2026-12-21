@@ -38,7 +38,12 @@ eval:
   nuc_gate_dilate_xy_px: 6     # ~2 µm; PC-nucleus gate around GT somata (plan §4.4)
   decision_margin_pts: 5.0     # absolute JTPR points on the Hard bucket
   projection_tiles:
-    one_slide: 353             # 77 + 75 + 98 + 103 tiles in matl.omp2info (verified)
+    # matl.omp2info holds one imaging SESSION: 4 groups (G001–G004) at stage X ≈ -44, -14,
+    # +11, +47 mm, i.e. ~95 mm apart, more than one 75 mm slide; the researcher confirms the
+    # map files include other slides imaged in the same session. Only G003 (98 tiles, the one
+    # vendor stitch) belongs to this slide/section. The decision uses one_section.
+    one_section: 98            # G003 (verified)
+    one_session: 353           # 77 + 75 + 98 + 103 tiles, four slides (verified)
     project_80tb: 314000       # 80 TB / 255 MB, all-raw assumption (inferred; D1)
 
 hardware:

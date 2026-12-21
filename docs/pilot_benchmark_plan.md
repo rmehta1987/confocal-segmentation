@@ -39,7 +39,7 @@ How to read this document:
 | Tile file name | `40x_2410_2414_5637_7474_A01_G00n_NNNN.oir` (n = section, NNNN = tile) | Verified |
 | What is on Midway3 | One slide, partial: G001 21 of 77 tiles, G003 98 of 98 tiles, G002 and G004 absent | Verified |
 | Pilot section | G003 (complete). G001 may supply one extra crop from a second animal | Choice; "one section = one mouse" is (inferred) |
-| Companion files | `matl.omp2info` (acquisition plan); `matl_forVSIimages.omp2info` (same content with `.vsi` in place of `.oir` in the 353 image names; do not use); `Map_A01.oir` (overview); `Stitch_A01_G003.oir` (vendor stitch, 32.7 GB, misread by Bio-Formats; never use) | Verified |
+| Companion files | `matl.omp2info` (acquisition plan); `matl_forVSIimages.omp2info` (same content with `.vsi` in place of `.oir` in the 353 image names; do not use). Both describe a whole imaging **session**: four groups G001–G004, at stage X ≈ −44, −14, +11, +47 mm, about 95 mm apart, so on different slides (researcher: the map files include other slides imaged in the same session). This folder holds all 98 G003 tiles and only 21 of 77 G001 tiles. `Map_A01.oir` (overview; Bio-Formats 8.1.1 cannot open it: zero-size pixels error); `Stitch_A01_G003.oir` (vendor stitch, 32.7 GB, misread by Bio-Formats; never use) | Verified |
 | Other files in the raw folder | `*_C1_sum_pixels.csv`, written by the researcher's macro 1 next to 20 of the G001 tiles. **The raw folder is read-only for this pilot** | Verified |
 | Tile dimensions | 1024 x 1024 px, 28 z-planes, 4 channels, 16-bit container, ~255 MB | Verified (Bio-Formats 8.1.1 in Fiji, one tile) |
 | Voxel size | dx = dy = 0.3107 µm, dz = 0.45 µm | Verified (all 98 G003 tiles, step 1 manifest) |
@@ -67,8 +67,8 @@ Where a measured fact contradicts the spec, the fact wins.
 
 | Original spec | Revised | Reason |
 |---|---|---|
-| "125 GB dataset" | No fixed size. One tile ≈ 255 MB; G003 = 98 tiles ≈ 25 GB; one full slide = 353 tiles ≈ 90 GB; project ≈ 80 TB | 125 GB matches nothing measured. Tile counts are verified from `matl.omp2info` (77 + 75 + 98 + 103) |
-| "125 GB runtime projection" | Projection is a function of tile count, reported for (i) one slide, 353 tiles, and (ii) ~314,000 tiles | (ii) assumes all 80 TB is raw tiles, which is (inferred) (D1) |
+| "125 GB dataset" | No fixed size. One tile ≈ 255 MB; G003 (one section/slide) = 98 tiles ≈ 25 GB; one imaging session (4 slides) = 353 tiles ≈ 90 GB; project ≈ 80 TB | 125 GB matches nothing measured. Tile counts are verified from `matl.omp2info` (77 + 75 + 98 + 103) |
+| "125 GB runtime projection" | Projection is a function of tile count, reported for (i) one section, 98 tiles (G003), (ii) one imaging session, 353 tiles, and (iii) ~314,000 tiles | (ii) assumes all 80 TB is raw tiles, which is (inferred) (D1) |
 | Soma diameter 25–35 µm | 16.6 µm median, 11.8–24.2 µm 5–95% | From the lab's own hand-checked areas. These are 2D cross-sections, so the true 3D diameter may be larger; the spec's range is still likely too large (Q2) |
 | Overlap check "confirms" no-stitch deduplication (overlap > 35 µm) | **It fails on the measured step.** The nominal grid gives 31.8 µm: that passes against the 24.2 µm 95th-percentile soma and fails against the spec's 35 µm. The researcher's measured 15–16 µm fails both. Metadata cannot settle which is true | See section 4.1 for the consequence |
 | 12-bit data, values 0–4095 | Bit depth is measured, not assumed. Data stay uint16 and are never rescaled to 8-bit | The researcher's thresholds (2000; 3000 and up; 16000–24000) were chosen on cellSens 16-bit exports, which suggests values above 4095 at least in exports |
@@ -78,7 +78,7 @@ Where a measured fact contradicts the spec, the fact wins.
 | 3D ImageJ Suite or MorphoLibJ assumed available | Installed into a user copy of Fiji through update sites | The shared `fiji` module has neither (verified). It has only 3D Objects Counter |
 | "Cellpose 4.2+ cpsam_v2 (academic/CC-BY-NC)" | Cellpose 4.2.1.1 with `cpsam_v2`, as the spec said. Licence: the weights repo is tagged BSD-3-Clause, not CC-BY-NC | Verified after install: `cpsam_v2` is in `cellpose.models.MODEL_NAMES` and is the default `pretrained_model`. Licence from the Hugging Face model tag (2026-12-21) |
 | One Linux node with N GPUs and CPU cores | Fiji on `amd` (128 cores), Cellpose on `midway3-0282` (1 of 4 GPUs) | Hardware constraint. The two methods run on different nodes, so the comparison is in node-hours (section 4.4) |
-| "Running faster on CPU" | Fewer projected node-hours for one slide on the allowed hardware | The original wording had no unit |
+| "Running faster on CPU" | Fewer projected node-hours for one section (G003, 98 tiles) on the allowed hardware | The original wording had no unit |
 | Held-out test crops "with manually annotated 3D ground truth" | No 3D ground truth exists. Annotation is a budgeted task (section 7) and blocks steps 3–4 on the test crops | The 4,149 PCs are 2D and their file is missing (D8, D9) |
 | Nuclei as one class | Scored only for nuclei that belong to PC somata | DAPI stains every nucleus. The granular layer next to the PC band is dense with small nuclei; annotating and scoring all of them is not the question and is not affordable (Q4) |
 | Standard vs. Hard buckets; nothing on biological groups | Buckets kept. Genotype and age balance cannot be tested | Only one slide (4 mice, genotypes unknown) is on Midway3 |
@@ -217,10 +217,10 @@ Success means "it executes and writes well-formed files". The masks may be poor;
 
 - Fiji: node-hours = N x t_fiji / k / 3600, where k = tiles run at once on one `amd` node = min(128 / ceil(measured CPUs per job), 250 GB / peak RAM per job). The Fiji smoke job was allocated 8 CPUs but kept 1.15 busy; packing by the allocation would have overstated Fiji's node-hours about 7x.
 - Cellpose: node-hours = N x t_vfm / 4 / 3600 on `midway3-0282` (4 GPUs), plus peak VRAM against the 24 GB limit.
-- Report for N = 353 (one slide) and N ≈ 314,000 (80 TB / 255 MB, (inferred)). Also give wall-clock hours for one slide on one node of each kind.
+- Report for N = 98 (one section, G003), N = 353 (one imaging session, four slides) and N ≈ 314,000 (80 TB / 255 MB, (inferred)). Also give wall-clock hours for one section on one node of each kind. Both projections are linear in N, so the speed half of the decision does not depend on which N is used; N only changes the reported hours.
 - The two methods run on different nodes, so node-hours are not identical units. If a same-node comparison is wanted, the Fiji baseline can also be timed on the 48 cores of `midway3-0282`.
 
-**Decision rule.** Choose headless Fiji if its linked JTPR on the **Hard** bucket is within 5 percentage points of Cellpose's **and** its projected node-hours for one slide are lower. Otherwise continue with Cellpose, and only then build the multi-GPU and cross-tile deduplication pipeline. The spec wrote "~5%" without saying absolute or relative; absolute points are used here, inclusive, compared as exact fractions of pair counts (with ~20 pairs a gap of exactly 5 points is common, and float arithmetic flipped it).
+**Decision rule.** Choose headless Fiji if its linked JTPR on the **Hard** bucket is within 5 percentage points of Cellpose's **and** its projected node-hours for one section are lower. Otherwise continue with Cellpose, and only then build the multi-GPU and cross-tile deduplication pipeline. The spec wrote "~5%" without saying absolute or relative; absolute points are used here, inclusive, compared as exact fractions of pair counts (with ~20 pairs a gap of exactly 5 points is common, and float arithmetic flipped it).
 
 This rule is a go/no-go heuristic. With 4–5 test crops and a few somata per crop, a 5-point difference is well inside sampling noise: at 20 pairs the Wilson 95% interval is about ±17 points, and ±5 needs about 250 pairs per bucket. The report gives counts and an interval, and makes no significance claim; the interval pools pairs across crops as if independent, so it is optimistic. The rule is recall-only (false-positive somata never enter JTPR) and a noisy tie goes to Fiji, so soma precision should be read alongside it (open question Q14). The rule means nothing until ground truth exists.
 
