@@ -56,7 +56,7 @@ Run each from the repository root, because the jobs use `$SLURM_SUBMIT_DIR`.
 | 2 | `sbatch --export=ALL,CROPS=smoke_G003_0050 benchmark/slurm/02_crops.sbatch` | `crops/smoke_G003_0050/image.ome.tiff` with shape ZCYX 28 x 4 x 512 x 512, uint16, voxel sizes kept; a row in `intensity_stats.csv`; raw folder unchanged |
 | 3a | `sbatch --export=ALL,CROP=smoke_G003_0050 benchmark/slurm/03a_fiji.sbatch` | `results/fiji/smoke_G003_0050/{soma_mask.tif,nuc_mask.tif,links.csv,runtime.json}` |
 | 3b | `sbatch --export=ALL,CHECK_ONLY=1 benchmark/slurm/03b_cpsam.sbatch` | `CHECK_OK`; the log names the RTX 6000 and shows sm_75 in the arch list |
-| 3b | `sbatch --export=ALL,CROP=smoke_G003_0050 benchmark/slurm/03b_cpsam.sbatch` | the same four files under `results/cpsam_v2/smoke_G003_0050/` (directory = `cellpose.model`; add `,MODE=2d_stitch` for the fallback, written to `results/cpsam_v2_2d/`) |
+| 3b | `sbatch --export=ALL,CROP=smoke_G003_0050 benchmark/slurm/03b_cpsam.sbatch` | the same four files under `results/cpsam_v2/smoke_G003_0050/` (directory = `cellpose.model`; add `,VARIANT=<name>` for a zero-shot variant from `cellpose.variants`, written to `results/cpsam_v2-<name>/`) |
 | 4 | `sbatch --export=ALL,SYNTHETIC=1 benchmark/slurm/04_eval.sbatch` | pytest passes; `SYNTHETIC ... PASS` (soma F1 0.8889, nucleus F1 1.0, JTPR 0.4) |
 
 Steps 1 and 2 must finish before 3a and 3b. To chain them: `sbatch --dependency=afterok:<jobid> ...`.

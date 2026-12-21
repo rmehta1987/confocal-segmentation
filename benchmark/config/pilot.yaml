@@ -72,12 +72,27 @@ cellpose:                 # challenger (plan §4.3, 3b)
   use_bfloat16: false     # Turing has no native bf16 (spec hard constraint 4)
   batch_size: 8
   pass_diameter: true     # cpsam often needs none; run both ways on tuning crops
-  flow_threshold: 0.4
+  stitch_threshold: 0.0   # >0 with do_3D false = 2D per plane + IoU stitching across z
+  flow_threshold: 0.4     # 2D only; Cellpose ignores it in 3D
   cellprob_threshold: 0.0
-  fallback_2d: {do_3D: false, stitch_threshold: 0.25}   # only if 3D fails on Hard (plan §4.3)
+  soma_inputs: [soma, nucleus]   # channel roles fed to the soma run (order as listed)
+  # Zero-shot variant grid, fixed 2026-12-21 BEFORE any of it was run (docs/vfm_pc_research.md,
+  # step 1). Run on the tuning crops only; one variant is then frozen for the test crops and
+  # the choice and its reason recorded in the plan. Results: results/cpsam_v2-<variant>/;
+  # `base` (the settings run so far) writes to results/cpsam_v2/.
+  #   pc*   = soma run on the PC marker alone (tests "DAPI steers it to granule cells")
+  #   *2d*  = 2D per plane + stitching (tests "do_3D on a stack thinner than a soma")
+  #   *dnone = no diameter passed (Cellpose-SAM is trained to be scale-robust)
+  variants:
+    base: {}
+    pc3d_d53: {soma_inputs: [soma]}
+    pc3d_dnone: {soma_inputs: [soma], pass_diameter: false}
+    pc2d_d53: {soma_inputs: [soma], do_3D: false, stitch_threshold: 0.25}
+    pc2d_dnone: {soma_inputs: [soma], do_3D: false, stitch_threshold: 0.25, pass_diameter: false}
+    both2d_d53: {do_3D: false, stitch_threshold: 0.25}
 
-# Crops: final 6–8 are chosen by eye from a preview, before any segmentation is seen
-# (plan §4.2, deferred). Only the smoke crop exists now; it is not part of the benchmark.
+# Crops: chosen by eye on the section preview before any segmentation of them (plan §4.2).
+# The smoke crop is not part of the benchmark.
 crops:
   - {crop_id: smoke_G003_0050, tile_id: 40x_2410_2414_5637_7474_A01_G003_0050, x0: 256, y0: 256, w: 512, h: 512, bucket: standard, split: smoke}
   # Pilot crops, placed 2026-12-21 on the section preview (scripts/preview_section.py max

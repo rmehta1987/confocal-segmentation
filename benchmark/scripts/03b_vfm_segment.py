@@ -74,7 +74,7 @@ def run_eval(model, img: np.ndarray, channel_axis: int | None, diameter_px: floa
         "z_axis": 0,
         "channel_axis": channel_axis,
         "do_3D": c["do_3D"],
-        "stitch_threshold": c.get("stitch_threshold", 0.0),
+        "stitch_threshold": c["stitch_threshold"],
         "anisotropy": aniso,
         "diameter": diameter_px if c["pass_diameter"] else None,
         "batch_size": c["batch_size"],
@@ -98,18 +98,16 @@ def main() -> int:
     ap.add_argument("--config", required=True)
     ap.add_argument("--crop", help="crop_id from pilot.yaml")
     ap.add_argument("--check-only", action="store_true", help="CUDA + weights + API check, no image")
-    ap.add_argument(
-        "--mode", choices=["3d", "2d_stitch"], default="3d",
-        help="3d: zero-shot do_3D (default). 2d_stitch: the spec's fallback, per-plane 2D + "
-             "stitch_threshold from cellpose.fallback_2d; only if 3D fails on the Hard bucket (plan §4.3)",
-    )
+    ap.add_argument("--variant", default="base", help="key of cellpose.variants in the config (default: base)")
     args = ap.parse_args()
     cfg = load_config(args.config)
-    if args.mode == "2d_stitch":
-        cfg["cellpose"].update(cfg["cellpose"]["fallback_2d"])
-    # Results are keyed by model and mode, so runs of different settings never overwrite
+    variants = cfg["cellpose"]["variants"]
+    if args.variant not in variants:
+        ap.error(f"unknown variant {args.variant!r}; config has {sorted(variants)}")
+    cfg["cellpose"].update(variants[args.variant])
+    # Results are keyed by model and variant, so runs of different settings never overwrite
     # each other (the cpsam_v2 smoke once replaced the cpsam v1 masks).
-    method = cfg["cellpose"]["model"] + ("" if args.mode == "3d" else "_2d")
+    method = cfg["cellpose"]["model"] + ("" if args.variant == "base" else f"-{args.variant}")
 
     import cellpose
 
@@ -140,11 +138,14 @@ def main() -> int:
         vol = read_ome_tiff(crop_path)
         # Somata: PC marker first, DAPI second; cpsam is trained to be channel-order
         # invariant, and whether DAPI helps is checked on tuning crops (plan §4.3).
-        soma, kw_s = run_eval(model, vol.data[:, [ch_s, ch_n]], 1, d["soma_d_median"] / ctx.dx_um, aniso, cfg)
+        role = {"soma": ch_s, "nucleus": ch_n}
+        soma_ch = [role[r] for r in cfg["cellpose"]["soma_inputs"]]
+        soma_img = vol.data[:, soma_ch] if len(soma_ch) > 1 else vol.data[:, soma_ch[0]]
+        soma, kw_s = run_eval(model, soma_img, 1 if len(soma_ch) > 1 else None, d["soma_d_median"] / ctx.dx_um, aniso, cfg)
         nuc, kw_n = run_eval(model, vol.data[:, ch_n], None, d["nucleus_d"] / ctx.dx_um, aniso, cfg)
         summary = finalize(soma, nuc, ctx, out_dir, cfg)
     write_runtime(out_dir, {
-        "method": method, "mode": args.mode, "crop_id": args.crop, **mon.result, **host_info(), **info, **summary,
+        "method": method, "variant": args.variant, "soma_inputs": cfg["cellpose"]["soma_inputs"], "crop_id": args.crop, **mon.result, **host_info(), **info, **summary,
         "eval_kwargs_soma": kw_s, "eval_kwargs_nuc": kw_n, "use_bfloat16": cfg["cellpose"]["use_bfloat16"],
         "model": cfg["cellpose"]["model"], "model_load_s": round(model_load_s, 3), "gpus_used": 1,
     })
