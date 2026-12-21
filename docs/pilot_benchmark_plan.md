@@ -390,6 +390,7 @@ All of the following ran on the allowed hardware only. **These are smoke tests: 
 | 3b check | 65653293 (`midway3-0282`) | Quadro RTX 6000, sm_75 supported, cpsam weights cached under `/project`, 3D eval with `use_bfloat16=False` ran |
 | 3b smoke, `cpsam` | 65653453 (`midway3-0282`, 1 GPU) | Writes all four contract files. 45 soma objects (median ~30 µm³, i.e. fragments, not PCs), 64 nuclei, 17 links; 463 s, peak VRAM 3.1 GB (torch) / 5.7 GB (device). Masks later overwritten by the v2 run |
 | 3b smoke, `cpsam_v2` | 65658589 (`midway3-0282`, 1 GPU) | 55 soma objects (median ~12 µm³), 43 nuclei (40 kept), 17 links; 452 s warm, so ~7.5 min per 512² crop is steady state at these settings, not a cold start. VRAM 3.1 / 5.7 GB |
+| 3a/3b rerun after review fixes | 65659391 (`amd`), 65659494 (`midway3-0282`) | Fiji unchanged at 15 somata / 21 nuclei / 2 links (volume filter now in Python gives the same objects); 33 s, 1.135 CPUs busy. `cpsam_v2`: all 55 soma objects fall below the shared 300 µm³ floor, so 0 somata; 17 nuclei; 467 s including 5.5 s model load; `flow_threshold` no longer passed |
 | 4 smoke | 65653197 (`amd`); rerun after review fixes | 14 unit tests pass. The synthetic case gives the hand-computed values: soma F1 0.889, nucleus F1 1.0, JTPR 0.4 |
 
 What the smoke runs already suggest, as things to check and not as results:
