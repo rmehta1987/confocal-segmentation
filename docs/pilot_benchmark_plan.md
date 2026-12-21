@@ -1,6 +1,6 @@
 # Pilot benchmark plan: Purkinje soma and nucleus segmentation, Fiji vs. Cellpose-SAM
 
-Date: 2026-12-21. Status: plan. **No segmentation has been run and no benchmark result exists.** This document revises a generic task specification ("Lean Pilot Benchmark: ImageJ/Fiji vs. 1 Microscopy VFM") into a plan for this project and for Midway3.
+Date: 2026-12-21. Status: setup and smoke tests done (section 10); crops, ground truth and full inference not started. **No benchmark result exists.** This document revises a generic task specification ("Lean Pilot Benchmark: ImageJ/Fiji vs. 1 Microscopy VFM") into a plan for this project and for Midway3.
 
 How to read this document:
 
@@ -42,7 +42,7 @@ How to read this document:
 | Companion files | `matl.omp2info` (acquisition plan); `matl_forVSIimages.omp2info` (same content with `.vsi` in place of `.oir` in the 353 image names; do not use); `Map_A01.oir` (overview); `Stitch_A01_G003.oir` (vendor stitch, 32.7 GB, misread by Bio-Formats; never use) | Verified |
 | Other files in the raw folder | `*_C1_sum_pixels.csv`, written by the researcher's macro 1 next to 20 of the G001 tiles. **The raw folder is read-only for this pilot** | Verified |
 | Tile dimensions | 1024 x 1024 px, 28 z-planes, 4 channels, 16-bit container, ~255 MB | Verified (Bio-Formats 8.1.1 in Fiji, one tile) |
-| Voxel size | dx = dy = 0.3107 µm, dz = 0.45 µm | Verified (one tile) |
+| Voxel size | dx = dy = 0.3107 µm, dz = 0.45 µm | Verified (all 98 G003 tiles, step 1 manifest) |
 | Field of view, depth | ~318 µm; 28 planes span 27 x 0.45 = 12.2 µm centre to centre (12.6 µm counting plane thickness) | (inferred) from the above |
 | Anisotropy | dz / dx = 0.45 / 0.3107 = 1.45 | (inferred) from the above |
 | Nucleus channel | C1, 0-based index 0, DAPI | Verified from metadata |
@@ -55,9 +55,9 @@ How to read this document:
 | GPU node | `midway3-0282`: 4 x Quadro RTX 6000 24 GB (Turing), 48 cores (2 x Xeon Gold 6248R), 180 GB RAM usable by Slurm | Verified (scontrol) |
 | CPU nodes | `amd` partition: 128 cores, ~250 GB RAM per node, no GPU | Verified (sinfo) |
 | Allowed hardware | Only `midway3-0282` or the `amd` partition | User constraint |
-| Foundation model | Cellpose 4.2.1.1 with the Cellpose-SAM (`cpsam`) weights (1.15 GB, cached under `/project`); micro-sam is the fallback. Exact versions in `benchmark/env/requirements.lock.txt` | Installed and run once on the GPU node (section 10) |
-| Output directory | `/scratch/midway3/mehta5/confocal_pilot/` (does not exist yet) | Choice |
-| Code | `benchmark/` in this repository (section 6.1) | Being built in parallel |
+| Foundation model | Cellpose 4.2.1.1 with `cpsam_v2`, the library default and the spec's choice. The same Hugging Face repo (`mouseland/cellpose-sam`) also ships `cpsam` (v1), `cpdino` and `cpdino-vitb`. Weights are cached under `/project`. micro-sam is the fallback (not installed). Exact versions in `benchmark/env/requirements.lock.txt` | Installed; `cpsam` v1 smoke-tested, then `cpsam_v2` (section 10) |
+| Output directory | `/scratch/midway3/mehta5/confocal_pilot/` | Choice |
+| Code | `benchmark/` in this repository (section 6.1) | Built; smoke-tested |
 
 ---
 
@@ -76,7 +76,7 @@ Where a measured fact contradicts the spec, the fact wins.
 | Remove X/Y border-touching somata | Same, and never remove Z-touching objects; flag them with `touches_z` | Most somata touch the top or bottom plane. Removing them would remove nearly everything |
 | `bftools` (`showinf`, `bfconvert`) assumed available | bftools 8.1.1 (same Bio-Formats as Fiji) from the GitHub release, under `tools/bftools` | Not on PATH on Midway3, and downloads.openmicroscopy.org is unreachable from the cluster (verified) |
 | 3D ImageJ Suite or MorphoLibJ assumed available | Installed into a user copy of Fiji through update sites | The shared `fiji` module has neither (verified). It has only 3D Objects Counter |
-| "Cellpose 4.2+ cpsam_v2" | "Cellpose 4.x with `cpsam`"; exact version and weights file recorded after install | Version and weights names were not verified |
+| "Cellpose 4.2+ cpsam_v2 (academic/CC-BY-NC)" | Cellpose 4.2.1.1 with `cpsam_v2`, as the spec said. Licence: the weights repo is tagged BSD-3-Clause, not CC-BY-NC | Verified after install: `cpsam_v2` is in `cellpose.models.MODEL_NAMES` and is the default `pretrained_model`. Licence from the Hugging Face model tag (2026-12-21) |
 | One Linux node with N GPUs and CPU cores | Fiji on `amd` (128 cores), Cellpose on `midway3-0282` (1 of 4 GPUs) | Hardware constraint. The two methods run on different nodes, so the comparison is in node-hours (section 4.4) |
 | "Running faster on CPU" | Fewer projected node-hours for one slide on the allowed hardware | The original wording had no unit |
 | Held-out test crops "with manually annotated 3D ground truth" | No 3D ground truth exists. Annotation is a budgeted task (section 7) and blocks steps 3–4 on the test crops | The 4,149 PCs are 2D and their file is missing (D8, D9) |
@@ -101,7 +101,7 @@ All commands live in `benchmark/README.md`. Outputs go under `/scratch/midway3/m
 
 **Method.**
 
-1. For each tile run `showinf -nopix -no-upgrade -omexml-only <tile>.oir` and save the XML.
+1. For each tile run `showinf -nopix -no-upgrade -omexml <tile>.oir` (not `-omexml-only`: the original-metadata dump is needed for the Z position) and save the XML.
 2. Parse into `tiles_manifest.csv`: `tile_id`, `path`, `section`, `series_id`, `size_x/y/z/c/t`, `dtype`, `significant_bits`, `dx_um`, `dy_um`, `dz_um`, `anisotropy`, `stage_x_um`, `stage_y_um`, `stage_z_um`, `stage_source`, `x_index`, `y_index`, `channel_names`, `file_bytes`.
 3. Stage position, in order of preference, with the source recorded in `stage_source`:
    - a. `Plane PositionX/Y/Z` or `StageLabel` in the OME-XML. **Checked: absent** on all 98 G003 tiles.
@@ -129,7 +129,7 @@ The output contract in section 5 already carries the columns this needs. The pil
 | Purpose | 6–8 small 3D sub-volumes for tuning and testing, without converting whole tiles |
 | Inputs | `tiles_manifest.csv`; the crop list in `config/pilot.yaml` (`crop_id`, `tile_id`, `series_id`, `x0`, `y0`, `w`, `h`, `bucket`, `split`) |
 | Code | `scripts/02_extract_crops.py`, `src/pilotbench/crops.py` |
-| Outputs | `crops/<crop_id>/image.ome.tiff` (512 x 512 x 28, channels DAPI and PC marker, uint16); `crops/crops_manifest.csv`; `crops/intensity_stats.csv`; the generated `bfconvert` command file |
+| Outputs | `crops/<crop_id>/image.ome.tiff` (512 x 512 x 28, all four channels kept, uint16); `crops/crops_manifest.csv`; `crops/intensity_stats.csv`; the generated `bfconvert` command file |
 | Runs on | `amd` |
 
 **Method.**
@@ -139,7 +139,7 @@ The output contract in section 5 already carries the columns this needs. The pil
    - **Standard** (3–4 crops): bright, well-separated somata along a straight stretch of PC layer.
    - **Hard** (3–4 crops): densely packed somata at lobule curves, or dim somata. The spec's "deep-Z" case hardly applies to a 12.5 µm stack.
 3. Split: 2–3 tuning crops, 4–5 held-out test crops. Tuning and test crops come from different tiles. They cannot come from different animals within G003; see section 7.
-4. Extract with `bfconvert -series <s> -crop x0,y0,512,512` (all 28 planes; channels 0 and 1) to OME-TIFF. Verify that voxel sizes survive in the OME-TIFF header.
+4. Extract with `bfconvert -series <s> -crop x0,y0,512,512` (all 28 planes, all four channels; the methods read channels 0 and 1) to OME-TIFF. Verify that voxel sizes survive in the OME-TIFF header.
 5. Intensity statistics per crop and channel, written to `intensity_stats.csv`: min, max, percentiles (0.1, 1, 50, 99, 99.9), fraction of saturated voxels, and the highest bit set. **No Fiji threshold or background value is fixed before this table exists.**
 6. A 512 x 512 crop is 159 µm wide and holds only a handful of 24 µm somata once border-touching ones are removed. Record the number of surviving ground-truth somata per crop; if it is too low, enlarge the crops rather than add more of them.
 
@@ -159,25 +159,30 @@ Both methods read the same `image.ome.tiff` and write the outputs of section 5. 
 | Smoothing | 3D Gaussian or median, small sigma scaled by the anisotropy | Same |
 | Threshold | Automatic (Otsu, Li, or similar) or local, computed on the measured uint16 range. No absolute value copied from the old macros | Same |
 | Split touching objects | Distance-transform watershed in 3D (MorphoLibJ "Distance Transform Watershed 3D", or the 3D ImageJ Suite seeded watershed) | Same |
-| Filter | Volume limits in µm³ from the config | Same |
+| Filter | None inside Fiji: the volume filter is part of the common post-processing below | Same |
 | Export | uint16 label TIFF | uint16 label TIFF |
 
 All parameters are tuned on the tuning crops only and then frozen in `config/pilot.yaml` before the test crops are touched.
 
 **3b. Challenger: Cellpose-SAM on one GPU.** Code: `scripts/03b_vfm_segment.py`. Runs on `midway3-0282`, one RTX 6000.
 
-- Two separate model runs per crop: **somata** from [PC marker, DAPI]; **nuclei** from DAPI alone. Cellpose 4 with `cpsam` accepts up to three channels and is trained to be insensitive to channel order. Passing both channels for somata is a design choice to check on the tuning crops (does adding DAPI help or hurt?).
+- Two separate model runs per crop: **somata** from [PC marker, DAPI]; **nuclei** from DAPI alone. Cellpose-SAM models (`cpsam`, `cpsam_v2`) accept up to three channels and were trained to be insensitive to channel order (as described for `cpsam`; assumed for v2). Passing both channels for somata is a design choice to check on the tuning crops (does adding DAPI help or hurt?).
 - Zero-shot `do_3D=True` first, with `anisotropy = 1.45`.
 - Diameter in px = diameter in µm / 0.3107: soma 16.6 µm → 53 px; nucleus 8–10 µm → 26–32 px (inferred). `cpsam` was trained so that a diameter is often unnecessary; run with and without on the tuning crops and record exactly what was passed.
 - `use_bfloat16=False`, as the spec requires for Turing GPUs. Confirm that the installed version has this argument and record the setting.
 - Fallback only if zero-shot fails on the Hard bucket or is too slow per tile: `do_3D=False` with `stitch_threshold=0.25`, or few-shot fine-tuning on the tuning crops. Any fine-tuning is reported as a separate method, not folded into "zero-shot".
-- Licence: the spec describes the weights as academic / CC-BY-NC. Not checked. Confirm before any non-academic use. micro-sam (permissive licence, per the spec) stays the fallback.
+- Model and licence: `cpsam_v2` (Cellpose 4.2.1.1 default). The Hugging Face repo `mouseland/cellpose-sam` holding `cpsam`, `cpsam_v2`, `cpdino` and `cpdino-vitb` is tagged `license: bsd-3-clause` (checked 2026-12-21), not the CC-BY-NC the spec stated. Cellpose code is BSD as well. Re-check the model card before publication. micro-sam stays the fallback.
 
-**Common post-processing** (`src/pilotbench/linking.py`), identical for both methods and for the ground truth:
+**Common post-processing** (`src/pilotbench/linking.py`, `runner.finalize`), identical for both methods:
 
+0. Volume filter: delete objects outside `postproc.soma_vol_um3` / `postproc.nuc_vol_um3` (config). Applied to every method's raw output, so a size prior is not one pipeline's advantage. Not applied to ground truth.
 1. Remove objects that touch the crop's X or Y border. Keep objects that touch the first or last z-plane and set `touches_z`.
 2. Link each nucleus to the soma that contains most of its voxels. Accept the link only above a minimum containment fraction (config; start at 0.5). If a soma receives more than one nucleus, keep the largest overlap and record the count.
 3. A soma with no nucleus is a valid row (`nucleus_id = 0`): in a 12.5 µm stack the nucleus can lie outside the imaged depth.
+
+Ground truth goes through `scripts/prepare_gt.py` (`runner.prepare_gt`): the same X/Y border rule, then only nuclei linked to a kept soma are kept, with the annotator's links used as given. Otherwise a nucleus whose soma was removed at the border would be a false negative no method could match. `04_evaluate.py` refuses ground truth that touches the X/Y border.
+
+**Timing boundaries.** Both timers start before any input is read and include start-up: JVM start for Fiji, model load for Cellpose (also logged alone as `model_load_s`). Both read the crop with the same Python reader. `runtime.json` records CPU-seconds and `cpus_used` = CPU-seconds / wall, so the projection packs Fiji jobs by measured use rather than the Slurm allocation. Results are written under `results/<method>/`, where the Cellpose method name is the model (`cpsam_v2`, or `cpsam_v2_2d` for the 2D + stitch fallback), so runs with different settings never overwrite each other.
 
 **One full tile per method.** Time each method once on a whole 1024 x 1024 x 28 tile as well. This needs no ground truth and is what the projection in step 4 uses; multiplying crop times by four would misstate I/O, tiling, and memory.
 
@@ -210,14 +215,14 @@ Success means "it executes and writes well-formed files". The masks may be poor;
 
 **Runtime projection.** For N tiles, with t = seconds per full tile including I/O:
 
-- Fiji: node-hours = N x t_fiji / k / 3600, where k = tiles run at once on one `amd` node = min(128 / threads per job, 250 GB / peak RAM per job).
+- Fiji: node-hours = N x t_fiji / k / 3600, where k = tiles run at once on one `amd` node = min(128 / ceil(measured CPUs per job), 250 GB / peak RAM per job). The Fiji smoke job was allocated 8 CPUs but kept 1.15 busy; packing by the allocation would have overstated Fiji's node-hours about 7x.
 - Cellpose: node-hours = N x t_vfm / 4 / 3600 on `midway3-0282` (4 GPUs), plus peak VRAM against the 24 GB limit.
 - Report for N = 353 (one slide) and N ≈ 314,000 (80 TB / 255 MB, (inferred)). Also give wall-clock hours for one slide on one node of each kind.
 - The two methods run on different nodes, so node-hours are not identical units. If a same-node comparison is wanted, the Fiji baseline can also be timed on the 48 cores of `midway3-0282`.
 
-**Decision rule.** Choose headless Fiji if its linked JTPR on the **Hard** bucket is within 5 percentage points of Cellpose's **and** its projected node-hours for one slide are lower. Otherwise continue with Cellpose, and only then build the multi-GPU and cross-tile deduplication pipeline. The spec wrote "~5%" without saying absolute or relative; absolute points are used here.
+**Decision rule.** Choose headless Fiji if its linked JTPR on the **Hard** bucket is within 5 percentage points of Cellpose's **and** its projected node-hours for one slide are lower. Otherwise continue with Cellpose, and only then build the multi-GPU and cross-tile deduplication pipeline. The spec wrote "~5%" without saying absolute or relative; absolute points are used here, inclusive, compared as exact fractions of pair counts (with ~20 pairs a gap of exactly 5 points is common, and float arithmetic flipped it).
 
-This rule is a go/no-go heuristic. With 4–5 test crops and a few somata per crop, a 5-point difference is well inside sampling noise; the report gives counts and an interval, and makes no significance claim. The rule means nothing until ground truth exists.
+This rule is a go/no-go heuristic. With 4–5 test crops and a few somata per crop, a 5-point difference is well inside sampling noise: at 20 pairs the Wilson 95% interval is about ±17 points, and ±5 needs about 250 pairs per bucket. The report gives counts and an interval, and makes no significance claim; the interval pools pairs across crops as if independent, so it is optimistic. The rule is recall-only (false-positive somata never enter JTPR) and a noisy tie goes to Fiji, so soma precision should be read alongside it (open question Q14). The rule means nothing until ground truth exists.
 
 **Smoke test (run now).** Run `04_evaluate.py` on synthetic label volumes with a known answer (for example, a copy of a mask with one object deleted and one link swapped) and check that F1 and JTPR come out as computed by hand. The output must be labelled as synthetic. **No result is to be written for real data until the test crops are annotated. Do not fabricate numbers.**
 
@@ -345,7 +350,7 @@ No job may be sent to any other partition or node. Smoke jobs ask for small reso
 | Reservation `mehta5_206` ends or changes | GPU jobs stop starting | Check `scontrol show res` before each GPU session |
 | Outputs on scratch are purged | Loss of crops, masks, annotations | Annotations and final tables copied to `/project`; crops are reproducible from config |
 | Writes into the raw folder | Raw data altered (macro 1 already did this) | All outputs under `confocal_pilot/`; smoke tests check the raw folder is unchanged |
-| Cellpose weights licence unsuitable | Method cannot be used outside academic work | Confirm the licence; micro-sam as fallback |
+| Cellpose weights licence changes | Method cannot be used outside academic work | BSD-3-Clause tag as of 2026-12-21; record the weights file's checksum with results; micro-sam as fallback |
 
 ---
 
@@ -366,28 +371,32 @@ Only questions that affect soma and nucleus segmentation.
 | Q9 | Which mouse and genotype is each section G001–G004? Can a slide with known mutant and control tissue be copied to Midway3? | Without it the genotype-bias risk stays untested | S4, S11, D2 |
 | Q10 | Does the PC marker get dimmer in mutant or old animals? | If yes, the Hard bucket should include such tissue before any decision is final | S11 |
 | Q11 | Should a PC whose soma is cut by the section or by a tile edge be counted? Counted once per section? | Sets border and partial-soma rules for the later tile-level pipeline | S7 |
-| Q12 | Will the results be used only for academic work? | Cellpose-SAM weights licence | — |
+| Q12 | Will the results be used only for academic work? | Less pressing now: the weights repo is tagged BSD-3-Clause | — |
 | Q13 | Is the copy on Midway3 scratch the only copy of this slide? | Scratch is purged; raw data should have a backup | D6 |
+| Q14 | Should soma precision (or F1) on Hard be a gate in the decision rule, and should n be raised (e.g. 1024² test crops) before deciding? | JTPR ignores false positives, and ~20 pairs cannot resolve 5 points | Researcher |
 
 ---
 
 ## 10. Setup and smoke-test status (2026-12-21)
 
-All of the following ran on the allowed hardware only. **These are smoke tests: the masks come from default, untuned parameters, on a crop chosen without looking at the tissue. No number here is a benchmark result.** Wall-clock times include cold starts (weights download, JVM start).
+All of the following ran on the allowed hardware only. **These are smoke tests: the masks come from default, untuned parameters, on a crop chosen without looking at the tissue. No number here is a benchmark result.** The smoke crop turned out to lie at the tissue edge, mostly off tissue or in the molecular layer, with no PC somata in view (QC figure from `scripts/viz_crop.py`), so these runs test plumbing only.
 
 | Step | Job (node) | Result |
 |---|---|---|
 | Env + tools | login node | `.confocal` built; bftools 8.1.1; user Fiji with MorphoLibJ and the 3D Suite. Home quota freed first (old package caches deleted at the user's request) |
 | 1 smoke, then full | 65653192, 65653449 (`amd`) | 98 G003 tiles, metadata only, 5 min 19 s. 1024 x 1024 x 28 x 4, uint16, dx 0.31074 µm, dz 0.45 µm, anisotropy 1.448, SignificantBits 16. X/Y stage positions absent (nominal grid used); Z from original metadata. Overlap: 31.8 µm nominal, 15–16 µm measured (section 4.1) |
 | 2 smoke | 65653450 (`amd`) | `smoke_G003_0050` extracted, 28 x 4 x 512 x 512 uint16, voxel sizes kept, raw folder unchanged. **Intensities exceed 12 bits** (section 2) |
-| 3a smoke | 65656980 (`amd`, 8 cores) | Fiji ran headless after three fixes (section 6.3). Writes all four contract files. Defaults kept 15 somata, 21 nuclei, 2 links; 24 s, 1.1 GB RSS |
+| 3a smoke | 65656980 (`amd`, 8 cores) | Fiji ran headless after three fixes (section 6.3). Writes all four contract files. Defaults kept 15 somata, 21 nuclei, 2 links; 24 s, 1.1 GB process-tree RSS (sacct MaxRSS 0.46 GB); 1.15 CPUs busy of 8 allocated |
 | 3b check | 65653293 (`midway3-0282`) | Quadro RTX 6000, sm_75 supported, cpsam weights cached under `/project`, 3D eval with `use_bfloat16=False` ran |
-| 3b smoke | 65653453 (`midway3-0282`, 1 GPU) | Writes all four contract files. Defaults kept 45 objects in the soma run (likely not all PCs), 64 nuclei, 17 links; 463 s, peak VRAM 3.1 GB (torch) / 5.7 GB (device) |
-| 4 smoke | 65653197 (`amd`) | 8 unit tests pass. The synthetic case gives the hand-computed values: soma F1 0.889, nucleus F1 1.0, JTPR 0.4 |
+| 3b smoke, `cpsam` | 65653453 (`midway3-0282`, 1 GPU) | Writes all four contract files. 45 soma objects (median ~30 µm³, i.e. fragments, not PCs), 64 nuclei, 17 links; 463 s, peak VRAM 3.1 GB (torch) / 5.7 GB (device). Masks later overwritten by the v2 run |
+| 3b smoke, `cpsam_v2` | 65658589 (`midway3-0282`, 1 GPU) | 55 soma objects (median ~12 µm³), 43 nuclei (40 kept), 17 links; 452 s warm, so ~7.5 min per 512² crop is steady state at these settings, not a cold start. VRAM 3.1 / 5.7 GB |
+| 4 smoke | 65653197 (`amd`); rerun after review fixes | 14 unit tests pass. The synthetic case gives the hand-computed values: soma F1 0.889, nucleus F1 1.0, JTPR 0.4 |
 
 What the smoke runs already suggest, as things to check and not as results:
 
 - Fiji's default nuclei threshold and Cellpose's soma run both find objects that are probably not PC somata or PC nuclei. That is expected before tuning, and is why nuclei are scored only inside ground-truth somata.
 - The intensity range (PC marker up to 65,535) means any fixed threshold from the old 12-bit assumption would be wrong. The Fiji baseline uses automatic thresholds only.
 
-Next steps (unchanged from section 4, all blocked on people, not compute): pick the 6–8 crops from a preview; annotate the test crops (section 7); tune Fiji on the tuning crops; add a `fulltile` timing crop.
+After an independent code review the following were fixed: exact-fraction decision margin; projection by measured CPU use; shared volume filter for all methods; ground-truth preparation (`prepare_gt.py`); symmetric timing; `flow_threshold` no longer passed for 3D (Cellpose documents it as unused there); Fiji timeout kills the process group and keeps the log; stale outputs deleted before a run; results keyed by model; `--mode 2d_stitch` fallback implemented; smoke manifests no longer overwrite the full one; bucket validation in step 4. Known and not fixed: the Borgefors distance transform in the Fiji watershed is isotropic in voxels; full-tile timing excludes `.oir` decoding (a production run would pay it).
+
+Next steps. Engineer, not blocked: a per-tile preview of G003 (C2 and DAPI max projections) to place crops on the PC layer (needs approval to read pixels beyond the smoke crop); rerun the smoke on a crop that contains PCs and diagnose Cellpose's tiny objects (diameter on/off, 2D + stitch). Researcher: Q1, Q3, Q4, Q5, Q8, Q14. Then: fix crops, buckets and split in `pilot.yaml` before any mask is viewed; annotate; tune Fiji and fix Cellpose settings on tuning crops only, with both search spaces written down in advance; time one full tile per method.

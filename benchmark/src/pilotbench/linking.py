@@ -34,6 +34,28 @@ def remove_xy_border(labels: np.ndarray) -> np.ndarray:
     return out
 
 
+def filter_volume(labels: np.ndarray, voxel_um3: float, vmin_um3: float, vmax_um3: float) -> np.ndarray:
+    """Delete objects outside [vmin, vmax] µm³ and relabel 1..N.
+
+    Applied identically to every method's raw output (never to ground truth), so a size
+    prior is not an advantage of one pipeline: the first review found Fiji filtered
+    300–10,000 µm³ somata inside its macro while Cellpose kept 15-voxel fragments.
+    """
+    n = int(labels.max())
+    if n == 0:
+        return labels.copy()
+    vol_um3 = np.bincount(labels.ravel(), minlength=n + 1) * voxel_um3
+    bad = np.flatnonzero((vol_um3 < vmin_um3) | (vol_um3 > vmax_um3))
+    out = np.where(np.isin(labels, bad[bad > 0]), 0, labels)
+    out, _, _ = relabel_sequential(out)
+    return out
+
+
+def touches_xy_border(labels: np.ndarray) -> bool:
+    """True if any label reaches the X or Y border (used to validate prepared ground truth)."""
+    return bool(labels[:, 0, :].any() or labels[:, -1, :].any() or labels[:, :, 0].any() or labels[:, :, -1].any())
+
+
 @dataclass
 class TileContext:
     """Where a crop sits, needed to turn crop voxels into tile and stage coordinates.
@@ -123,20 +145,30 @@ def link_nuclei(soma: np.ndarray, nuc: np.ndarray, min_containment: float) -> di
     return best
 
 
-def links_table(soma: np.ndarray, nuc: np.ndarray, ctx: TileContext, min_containment: float) -> list[dict]:
+def links_table(
+    soma: np.ndarray, nuc: np.ndarray, ctx: TileContext, min_containment: float,
+    links: dict[int, dict] | None = None,
+) -> list[dict]:
     """Build the `links.csv` rows (plan §5) for already border-cleaned masks.
 
     Local centroids are µm from the tile origin (crop offset added); global = stage origin
     + local. `edge_dist_px` is from the soma centroid to the nearest tile X/Y edge.
+
+    Args:
+        links: soma_id -> {"nucleus_id", "containment_frac", "n_nuclei_in_soma"} to use
+            instead of containment linking; ground truth passes the annotator's table here
+            so a human link decision is never overwritten by the overlap rule.
     """
     n_s, n_n = int(soma.max()), int(nuc.max())
     s_cent, s_vol = _centroids_and_volumes(soma, n_s)
     n_cent, n_vol = _centroids_and_volumes(nuc, n_n)
-    links = link_nuclei(soma, nuc, min_containment)
+    if links is None:
+        links = link_nuclei(soma, nuc, min_containment)
     z_last = soma.shape[0] - 1
     touches_z = set(np.unique(soma[0])) | set(np.unique(soma[z_last]))
 
     def to_um(c: np.ndarray) -> tuple[float, float, float]:
+        """Crop voxel (z, y, x) -> (x, y, z) µm from the tile origin; adds the crop offset in X/Y only."""
         z, y, x = c
         return ((x + ctx.crop_x0_px) * ctx.dx_um, (y + ctx.crop_y0_px) * ctx.dy_um, z * ctx.dz_um)
 

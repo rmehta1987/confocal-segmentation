@@ -14,15 +14,25 @@ import math
 import sys
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from pilotbench import metrics as M
 from pilotbench.io import load_config, read_labels
+from pilotbench.linking import touches_xy_border
 from pilotbench.synthetic import EXPECTED, make_case
 
 
-def score_crop(gt_soma, gt_nuc, gt_links, pred_soma, pred_nuc, pred_links, cfg) -> dict:
-    """Score one crop for one method: soma and PC-nucleus detection, and linked pairs."""
+def score_crop(
+    gt_soma: np.ndarray, gt_nuc: np.ndarray, gt_links: dict[int, int],
+    pred_soma: np.ndarray, pred_nuc: np.ndarray, pred_links: dict[int, int], cfg: dict,
+) -> dict:
+    """Score one crop for one method: soma and PC-nucleus detection, and linked pairs.
+
+    Shapes: all masks are (Z, Y, X) label arrays of the crop's shape, already through the
+    shared post-processing (methods) or `prepare_gt` (ground truth). Link maps are
+    soma_id -> nucleus_id from each side's links.csv.
+    """
     e = cfg["eval"]
     soma_det, soma_m = M.detection(gt_soma, pred_soma, e["iou_thr"])
     gated = M.restrict_pred_nuclei_to_gt_somata(pred_nuc, gt_soma, e["nuc_gate_dilate_xy_px"])
@@ -76,7 +86,7 @@ def run_synthetic(cfg: dict) -> int:
     return 0 if ok else 1
 
 
-def runtime_projection(cfg: dict, out: Path, methods: list[str]) -> pd.DataFrame | None:
+def runtime_projection(cfg: dict, out: Path, methods: list[str], vfm: str) -> pd.DataFrame | None:
     """Project node-hours from each method's full-tile runtime.json; None if any is missing."""
     rt = {}
     for m in methods:
@@ -89,10 +99,10 @@ def runtime_projection(cfg: dict, out: Path, methods: list[str]) -> pd.DataFrame
     rows = []
     for label, n in cfg["eval"]["projection_tiles"].items():
         proj = M.project_node_hours(
-            n, rt["fiji"]["wall_clock_s"], rt["fiji"].get("fiji_threads", 1), rt["fiji"]["peak_host_rss_gb"],
-            rt["cpsam"]["wall_clock_s"], hw["amd"]["cores"], hw["amd"]["ram_gb"], hw["gpu_node"]["gpus"],
+            n, rt["fiji"]["wall_clock_s"], rt["fiji"]["cpus_used"], rt["fiji"]["peak_host_rss_gb"],
+            rt[vfm]["wall_clock_s"], hw["amd"]["cores"], hw["amd"]["ram_gb"], hw["gpu_node"]["gpus"],
         )
-        vram = rt["cpsam"].get("peak_vram_nvml_gb") or rt["cpsam"].get("peak_vram_torch_gb")
+        vram = rt[vfm].get("peak_vram_nvml_gb") or rt[vfm].get("peak_vram_torch_gb")
         rows.append({"scope": label, **proj, "vfm_peak_vram_gb": vram, "vram_headroom_gb": hw["gpu_node"]["vram_gb"] - vram if vram else math.nan})
     return pd.DataFrame(rows)
 
@@ -101,12 +111,14 @@ def main() -> int:
     """Evaluate test crops for the given methods and write metrics, projection and decision.md."""
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--config", required=True)
-    ap.add_argument("--methods", nargs="+", default=["fiji", "cpsam"])
+    ap.add_argument("--methods", nargs="+", default=None, help="default: fiji and cellpose.model from the config")
     ap.add_argument("--synthetic", action="store_true", help="smoke test on generated data only")
     args = ap.parse_args()
     cfg = load_config(args.config)
     if args.synthetic:
         return run_synthetic(cfg)
+    vfm = cfg["cellpose"]["model"]
+    args.methods = args.methods or ["fiji", vfm]
 
     out = Path(cfg["paths"]["out_dir"])
     gt_root = Path(cfg["paths"]["gt_dir"])
@@ -116,11 +128,20 @@ def main() -> int:
         # Plan §4.4: no result for real data until the test crops are annotated.
         print(f"refusing to score: test crops={len(tests)}, without ground truth={missing}", file=sys.stderr)
         return 1
+    bad_buckets = sorted({d["bucket"] for d in tests} - {"standard", "hard"})
+    if bad_buckets or "hard" not in {d["bucket"] for d in tests}:
+        print(f"refusing to score: buckets must be 'standard'/'hard' with >=1 hard test crop (bad: {bad_buckets})", file=sys.stderr)
+        return 1
 
     rows = []
     for d in tests:
         g = gt_root / d["crop_id"]
         gt = (read_labels(g / "soma_mask.tif"), read_labels(g / "nuc_mask.tif"), load_links(g / "links.csv"))
+        # GT must come from scripts/prepare_gt.py; a border-touching GT object is a false
+        # negative no method can match, since every method's border objects are removed.
+        if touches_xy_border(gt[0]) or touches_xy_border(gt[1]):
+            print(f"{d['crop_id']}: ground truth touches the X/Y border; run prepare_gt.py", file=sys.stderr)
+            return 1
         for m in args.methods:
             r = out / "results" / m / d["crop_id"]
             s = score_crop(*gt, read_labels(r / "soma_mask.tif"), read_labels(r / "nuc_mask.tif"), load_links(r / "links.csv"), cfg)
@@ -133,15 +154,28 @@ def main() -> int:
     summary.to_csv(ev / "metrics_summary.csv", index=False)
     print(summary.to_string(index=False))
 
-    proj = runtime_projection(cfg, out, args.methods)
-    lines = ["# Pilot decision", "", "Generated by scripts/04_evaluate.py. Heuristic go/no-go (plan §4.4); no significance claim.", ""]
+    proj = runtime_projection(cfg, out, args.methods, vfm)
+    lines = [
+        "# Pilot decision", "",
+        "Generated by scripts/04_evaluate.py. Heuristic go/no-go (plan §4.4); no significance claim.",
+        "JTPR intervals pool pairs across crops as if independent; pairs within a crop are not, so the",
+        "intervals are optimistic. The 5-point margin is absolute and inclusive.", "",
+    ]
     lines += ["## Metrics", "", summary.to_markdown(index=False) if hasattr(summary, "to_markdown") else summary.to_string(index=False), ""]
     if proj is not None:
         proj.to_csv(ev / "runtime_projection.csv", index=False)
         hard = summary[summary.bucket == "hard"].set_index("method")
         one = proj[proj.scope == "one_slide"].iloc[0]
-        verdict = M.decide(hard.loc["fiji", "jtpr"], hard.loc["cpsam", "jtpr"], one.fiji_node_hours, one.vfm_node_hours, cfg["eval"]["decision_margin_pts"])
-        lines += ["## Runtime projection", "", proj.to_string(index=False), "", f"## Decision: **{verdict}**"]
+        lines += ["## Runtime projection", "", proj.to_string(index=False), ""]
+        try:
+            verdict = M.decide(
+                int(hard.loc["fiji", "jtpr_correct"]), int(hard.loc["fiji", "jtpr_total"]),
+                int(hard.loc[vfm, "jtpr_correct"]), int(hard.loc[vfm, "jtpr_total"]),
+                one.fiji_node_hours, one.vfm_node_hours, cfg["eval"]["decision_margin_pts"],
+            )
+            lines += [f"## Decision: **{verdict}**"]
+        except (KeyError, ValueError) as exc:
+            lines += [f"## Decision: not made ({exc})"]
     else:
         lines += ["## Decision: not made", "", "Full-tile timings missing for at least one method."]
     (ev / "decision.md").write_text("\n".join(lines) + "\n")

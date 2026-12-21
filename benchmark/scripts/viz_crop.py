@@ -49,12 +49,13 @@ def main() -> int:
     ap.add_argument("--config", required=True)
     ap.add_argument("--crop", required=True)
     ap.add_argument("--z", type=int, default=None, help="z-plane (default: middle)")
-    ap.add_argument("--methods", nargs="+", default=["fiji", "cpsam"])
+    ap.add_argument("--methods", nargs="+", default=None, help="default: fiji and cellpose.model from the config")
     ap.add_argument("--labels", nargs="+", default=None, help="column titles (default: method names)")
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
 
     cfg = load_config(args.config)
+    args.methods = args.methods or ["fiji", cfg["cellpose"]["model"]]
     root = Path(cfg["paths"]["out_dir"])
     vol = read_ome_tiff(root / "crops" / args.crop / "image.ome.tiff")
     z = vol.data.shape[0] // 2 if args.z is None else args.z

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from fractions import Fraction
 
 import numpy as np
 from scipy import ndimage
@@ -71,6 +72,7 @@ class Detection:
         return 2 * self.tp / d if d else float("nan")
 
     def __add__(self, other: "Detection") -> "Detection":
+        """Pool counts across crops (micro-averaging)."""
         return Detection(self.tp + other.tp, self.fp + other.fp, self.fn + other.fn)
 
 
@@ -158,7 +160,7 @@ def wilson_interval(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
 def project_node_hours(
     n_tiles: int,
     t_fiji_s: float,
-    fiji_threads: int,
+    fiji_cpus_used: float,
     fiji_peak_gb: float,
     t_vfm_s: float,
     amd_cores: int = 128,
@@ -167,33 +169,39 @@ def project_node_hours(
 ) -> dict[str, float]:
     """Node-hours to process `n_tiles` with each method on the allowed hardware.
 
-    Fiji: k = min(cores / threads per job, RAM / peak RAM per job) tiles run at once on
-    one `amd` node. Cellpose: one tile per GPU, 4 GPUs on midway3-0282. The two numbers
-    are node-hours on different node types, not identical units (plan §4.4).
+    Fiji: k = min(cores / CPUs one job actually keeps busy, RAM / peak RAM per job) tiles
+    run at once on one `amd` node. CPUs used is measured ((user + sys) / wall from
+    `runtime.json`), not the Slurm allocation: the Fiji smoke job was allocated 8 CPUs but
+    kept ~1.15 busy, and using the allocation overstated Fiji's node-hours ~7x. Cellpose: one
+    tile per GPU, 4 GPUs on midway3-0282. The two numbers are node-hours on different node
+    types, not identical units (plan §4.4).
 
     Args:
         t_fiji_s, t_vfm_s: seconds per full 1024 x 1024 x 28 tile including I/O, from the
             full-tile runs with frozen parameters, never from smoke tests or crop times.
+        fiji_cpus_used: measured CPU-seconds per wall-second of one Fiji job; rounded up.
     """
-    k = max(1, min(amd_cores // max(fiji_threads, 1), int(amd_ram_gb // max(fiji_peak_gb, 1e-3))))
-    return {
-        "n_tiles": n_tiles,
-        "fiji_tiles_per_node": k,
-        "fiji_node_hours": n_tiles * t_fiji_s / k / 3600,
-        "vfm_node_hours": n_tiles * t_vfm_s / gpus_per_node / 3600,
-        "fiji_wall_h_one_node": n_tiles * t_fiji_s / k / 3600,
-        "vfm_wall_h_one_node": n_tiles * t_vfm_s / gpus_per_node / 3600,
-    }
+    per_job = max(1, math.ceil(fiji_cpus_used - 1e-9))
+    k = max(1, min(amd_cores // per_job, int(amd_ram_gb // max(fiji_peak_gb, 1e-3))))
+    fiji_h = n_tiles * t_fiji_s / k / 3600
+    vfm_h = n_tiles * t_vfm_s / gpus_per_node / 3600
+    return {"n_tiles": n_tiles, "fiji_cpus_per_job": per_job, "fiji_tiles_per_node": k, "fiji_node_hours": fiji_h, "vfm_node_hours": vfm_h}
 
 
-def decide(jtpr_hard_fiji: float, jtpr_hard_vfm: float, fiji_node_h: float, vfm_node_h: float, margin_pts: float = 5.0) -> str:
+def decide(
+    fiji_correct: int, fiji_total: int, vfm_correct: int, vfm_total: int,
+    fiji_node_h: float, vfm_node_h: float, margin_pts: float = 5.0,
+) -> str:
     """Apply the plan's go/no-go rule (§4.4) and return "fiji" or "vfm".
 
     Fiji wins only if its Hard-bucket linked JTPR is within `margin_pts` absolute
-    percentage points of the VFM's AND its projected node-hours for one slide are lower.
-    The spec's "~5%" did not say absolute or relative; the plan fixes absolute points.
+    percentage points of the VFM's (inclusive) AND its projected node-hours for one slide
+    are lower. JTPRs are compared as exact fractions of pair counts: with ~20 pairs a gap
+    of exactly 5 points is common, and float subtraction (0.80 - 0.75 = 0.0500...04) would
+    flip the verdict on rounding.
     """
-    if any(math.isnan(v) for v in (jtpr_hard_fiji, jtpr_hard_vfm, fiji_node_h, vfm_node_h)):
-        raise ValueError("decision needs ground-truth JTPR and full-tile timings for both methods")
-    close = (jtpr_hard_vfm - jtpr_hard_fiji) * 100 <= margin_pts
+    if fiji_total == 0 or vfm_total == 0 or any(math.isnan(v) for v in (fiji_node_h, vfm_node_h)):
+        raise ValueError("decision needs Hard-bucket GT pairs and full-tile timings for both methods")
+    gap = Fraction(vfm_correct, vfm_total) - Fraction(fiji_correct, fiji_total)
+    close = gap * 100 <= Fraction(str(margin_pts))
     return "fiji" if close and fiji_node_h < vfm_node_h else "vfm"

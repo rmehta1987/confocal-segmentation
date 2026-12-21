@@ -182,6 +182,7 @@ class ResourceMonitor:
     Wall-clock includes everything inside the `with` block, so callers put reading the
     crop and writing the masks inside it (plan §4.3: "wall-clock time including I/O").
 
+    CPU use is (user + sys) of this process and its waited-for children over the block.
     Host RAM is the max of a 0.2 s RSS sampler over this process and its children (Fiji
     runs as a child JVM) and `getrusage` maxrss, which catches peaks shorter than a sample.
     GPU memory is `torch.cuda.max_memory_allocated` (what PyTorch allocated) plus a sampled
@@ -229,6 +230,7 @@ class ResourceMonitor:
             import torch
 
             torch.cuda.reset_peak_memory_stats()
+        self._cpu0 = _cpu_seconds()
         self._thread = threading.Thread(target=self._sample, daemon=True)
         self._thread.start()
         self._t0 = time.perf_counter()
@@ -243,8 +245,13 @@ class ResourceMonitor:
             resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
             resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss,
         ) * 1024
+        cpu = _cpu_seconds() - self._cpu0
         self.result = {
             "wall_clock_s": round(wall, 3),
+            "cpu_s": round(cpu, 3),
+            # CPUs actually kept busy; the runtime projection packs jobs by this, not by
+            # the Slurm allocation (metrics.project_node_hours).
+            "cpus_used": round(cpu / wall, 3) if wall > 0 else None,
             "peak_host_rss_gb": round(max(self._peak_rss, rusage_peak) / 1e9, 3),
         }
         if self.gpu_index is not None:
@@ -252,6 +259,15 @@ class ResourceMonitor:
 
             self.result["peak_vram_torch_gb"] = round(torch.cuda.max_memory_allocated() / 1e9, 3)
             self.result["peak_vram_nvml_gb"] = round(self._peak_nvml / 1e9, 3) if self._peak_nvml else None
+
+
+def _cpu_seconds() -> float:
+    """User + system CPU seconds of this process plus its waited-for children (e.g. the Fiji JVM)."""
+    total = 0.0
+    for who in (resource.RUSAGE_SELF, resource.RUSAGE_CHILDREN):
+        r = resource.getrusage(who)
+        total += r.ru_utime + r.ru_stime
+    return total
 
 
 def host_info() -> dict[str, Any]:

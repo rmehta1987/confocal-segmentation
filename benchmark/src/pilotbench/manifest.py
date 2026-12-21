@@ -214,6 +214,7 @@ def parse_omp2info(path: str | os.PathLike) -> list[SectionGrid]:
             continue
 
         def num(tag: str) -> float:
+            """Numeric child of areaInfo (nm for positions and sizes)."""
             return float(info.find(f"matl:{tag}", ns).text)
 
         index = {}

@@ -45,8 +45,12 @@ hardware:
   amd: {cores: 128, ram_gb: 250}
   gpu_node: {name: midway3-0282, gpus: 4, vram_gb: 24, cores: 48, ram_gb: 180}
 
+postproc:                 # shared by every method, never applied to ground truth (linking.filter_volume)
+  soma_vol_um3: [300, 10000]
+  nuc_vol_um3: [50, 1000]
+
 fiji:                     # baseline defaults; tuned on tuning crops only, then frozen (plan §4.3)
-  threads: 8
+  # CPU count = the job's --cpus-per-task; the projection uses measured CPU use (cpus_used).
   heap_gb: 16
   timeout_s: 1800
   soma:
@@ -54,18 +58,16 @@ fiji:                     # baseline defaults; tuned on tuning crops only, then 
     gauss_sigma_xy: 2.0
     threshold: Otsu          # auto threshold computed on the measured uint16 range
     watershed_dynamic: 2.0   # MorphoLibJ distance-transform watershed dynamic
-    min_vol_um3: 300
-    max_vol_um3: 10000
   nucleus:
     rolling_ball_px: 40
     gauss_sigma_xy: 1.0
     threshold: Otsu
     watershed_dynamic: 1.5
-    min_vol_um3: 50
-    max_vol_um3: 1000
 
 cellpose:                 # challenger (plan §4.3, 3b)
-  model: cpsam
+  # cpsam_v2 is Cellpose 4.2.1.1's default and the spec's choice; cpsam (v1), cpdino and
+  # cpdino-vitb ship in the same Hugging Face repo (mouseland/cellpose-sam, BSD-3-Clause tag).
+  model: cpsam_v2
   do_3D: true
   use_bfloat16: false     # Turing has no native bf16 (spec hard constraint 4)
   batch_size: 8

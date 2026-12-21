@@ -14,6 +14,7 @@ import argparse
 import inspect
 import os
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -62,7 +63,7 @@ def load_model(cfg: dict):
 
 
 def run_eval(model, img: np.ndarray, channel_axis: int | None, diameter_px: float | None, aniso: float, cfg: dict) -> tuple[np.ndarray, dict]:
-    """Run one 3D Cellpose evaluation and return (labels, the exact kwargs passed).
+    """Run one Cellpose evaluation (3D, or 2D + stitch) and return (labels, the exact kwargs passed).
 
     Shapes: `img` is (Z, C, Y, X) with `channel_axis=1`, or (Z, Y, X) with
     `channel_axis=None`; uint16 is passed unchanged and Cellpose's own percentile
@@ -73,12 +74,16 @@ def run_eval(model, img: np.ndarray, channel_axis: int | None, diameter_px: floa
         "z_axis": 0,
         "channel_axis": channel_axis,
         "do_3D": c["do_3D"],
+        "stitch_threshold": c.get("stitch_threshold", 0.0),
         "anisotropy": aniso,
         "diameter": diameter_px if c["pass_diameter"] else None,
         "batch_size": c["batch_size"],
-        "flow_threshold": c["flow_threshold"],
         "cellprob_threshold": c["cellprob_threshold"],
     }
+    # Cellpose 4.2.1.1 documents flow_threshold as "not used for 3D"; passing it would
+    # record a filter in runtime.json that was never applied.
+    if not c["do_3D"]:
+        kw["flow_threshold"] = c["flow_threshold"]
     allowed = inspect.signature(model.eval).parameters
     unknown = set(kw) - set(allowed)
     if unknown:
@@ -93,15 +98,25 @@ def main() -> int:
     ap.add_argument("--config", required=True)
     ap.add_argument("--crop", help="crop_id from pilot.yaml")
     ap.add_argument("--check-only", action="store_true", help="CUDA + weights + API check, no image")
+    ap.add_argument(
+        "--mode", choices=["3d", "2d_stitch"], default="3d",
+        help="3d: zero-shot do_3D (default). 2d_stitch: the spec's fallback, per-plane 2D + "
+             "stitch_threshold from cellpose.fallback_2d; only if 3D fails on the Hard bucket (plan §4.3)",
+    )
     args = ap.parse_args()
     cfg = load_config(args.config)
+    if args.mode == "2d_stitch":
+        cfg["cellpose"].update(cfg["cellpose"]["fallback_2d"])
+    # Results are keyed by model and mode, so runs of different settings never overwrite
+    # each other (the cpsam_v2 smoke once replaced the cpsam v1 masks).
+    method = cfg["cellpose"]["model"] + ("" if args.mode == "3d" else "_2d")
 
     import cellpose
 
     info = {"cellpose": getattr(cellpose, "version", "unknown"), **gpu_report()}
-    model = load_model(cfg)
     print(info)
     if args.check_only:
+        model = load_model(cfg)
         # Tiny random volume: proves the 3D path runs on this GPU without touching data.
         rnd = np.random.default_rng(0).integers(0, 4096, (8, 2, 128, 128), dtype=np.uint16)
         run_eval(model, rnd, 1, None, 1.45, cfg)
@@ -110,25 +125,30 @@ def main() -> int:
     if not args.crop:
         ap.error("--crop is required unless --check-only")
 
-    spec, ctx, crop_path = crop_context(cfg, args.crop, "cpsam")
-    out_dir = Path(cfg["paths"]["out_dir"]) / "results" / "cpsam" / args.crop
+    spec, ctx, crop_path = crop_context(cfg, args.crop, method)
+    out_dir = Path(cfg["paths"]["out_dir"]) / "results" / method / args.crop
     out_dir.mkdir(parents=True, exist_ok=True)
     ch_s, ch_n = cfg["channels"]["soma"], cfg["channels"]["nucleus"]
     aniso = ctx.dz_um / ctx.dx_um
     d = cfg["sizes_um"]
     with ResourceMonitor(gpu_index=0) as mon:
+        # Model load is inside the timed block, as JVM start is for Fiji; it is also timed
+        # on its own so a projection can treat it as a once-per-job cost.
+        t0 = time.perf_counter()
+        model = load_model(cfg)
+        model_load_s = time.perf_counter() - t0
         vol = read_ome_tiff(crop_path)
         # Somata: PC marker first, DAPI second; cpsam is trained to be channel-order
         # invariant, and whether DAPI helps is checked on tuning crops (plan §4.3).
         soma, kw_s = run_eval(model, vol.data[:, [ch_s, ch_n]], 1, d["soma_d_median"] / ctx.dx_um, aniso, cfg)
         nuc, kw_n = run_eval(model, vol.data[:, ch_n], None, d["nucleus_d"] / ctx.dx_um, aniso, cfg)
-        summary = finalize(soma, nuc, ctx, out_dir, cfg["linking"]["min_containment"])
+        summary = finalize(soma, nuc, ctx, out_dir, cfg)
     write_runtime(out_dir, {
-        "method": "cpsam", "crop_id": args.crop, **mon.result, **host_info(), **info, **summary,
+        "method": method, "mode": args.mode, "crop_id": args.crop, **mon.result, **host_info(), **info, **summary,
         "eval_kwargs_soma": kw_s, "eval_kwargs_nuc": kw_n, "use_bfloat16": cfg["cellpose"]["use_bfloat16"],
-        "model": cfg["cellpose"]["model"],
+        "model": cfg["cellpose"]["model"], "model_load_s": round(model_load_s, 3), "gpus_used": 1,
     })
-    print({**mon.result, **summary})
+    print({**mon.result, **{k: v for k, v in summary.items() if k.startswith("n_")}})
     return 0
 
 

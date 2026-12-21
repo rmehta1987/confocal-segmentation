@@ -39,6 +39,9 @@ def main() -> int:
 
     cfg = load_config(args.config)
     out = Path(cfg["paths"]["out_dir"]) / "manifest"
+    # A --limit (smoke) run writes beside, never over, the full manifest that step 2 reads.
+    if args.limit is not None:
+        out = out / "smoke"
     tiles = find_tiles(cfg["paths"]["raw_dir"], cfg["section"])[: args.limit]
     if not tiles:
         print("no tiles found", file=sys.stderr)
@@ -47,6 +50,7 @@ def main() -> int:
     print(f"bftools: {bftools_version()} | tiles: {len(tiles)} | omp2info sections: {len(grids)}")
 
     def one(tile: Path):
+        """Read one tile's metadata (one showinf JVM) into manifest records."""
         xml, dump = run_showinf(tile, out / "omexml" / tile.stem)
         return build_records(tile, xml, grids, dump)
 

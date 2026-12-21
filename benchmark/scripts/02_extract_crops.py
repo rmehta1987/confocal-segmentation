@@ -32,6 +32,10 @@ def main() -> int:
     manifest = pd.read_csv(out / "manifest" / "tiles_manifest.csv").set_index(["tile_id", "series_id"])
     specs = [CropSpec.from_dict(d) for d in cfg["crops"]]
     if args.only:
+        unknown = set(args.only) - {s.crop_id for s in specs}
+        if unknown:
+            print(f"unknown crop_id(s): {sorted(unknown)}", file=sys.stderr)
+            return 1
         specs = [s for s in specs if s.crop_id in set(args.only)]
 
     crop_dir = out / "crops"
@@ -56,7 +60,10 @@ def main() -> int:
             (z, h, w) == (int(t["size_z"]), s.h, s.w)
             and vol.data.dtype.name == "uint16"
             and vol.dx_um is not None
+            and c >= 2
             and abs(vol.dx_um - t["dx_um"]) < 1e-4
+            and vol.dy_um is not None
+            and abs(vol.dy_um - t["dy_um"]) < 1e-4
             and vol.dz_um is not None
             and abs(vol.dz_um - t["dz_um"]) < 1e-4
             and int(vol.data.max()) > int(vol.data.min())

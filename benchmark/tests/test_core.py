@@ -109,3 +109,44 @@ def test_parse_original_z_reads_olympus_zposition():
     dump = "axis basePosition #1: 6431.995\nacquisitionValue zPosition: 6431.995\nzPosition zStagePosition: 6438.0\n"
     assert parse_original_z(dump) == pytest.approx(6431.995)
     assert parse_original_z("no z here") is None
+
+
+def test_decide_margin_is_exact_and_inclusive():
+    # 16/20 vs 15/20 is exactly 5 points: float subtraction gives 5.000000000000004.
+    assert M.decide(15, 20, 16, 20, fiji_node_h=1.0, vfm_node_h=2.0) == "fiji"
+    assert M.decide(14, 20, 16, 20, fiji_node_h=1.0, vfm_node_h=2.0) == "vfm"
+    assert M.decide(15, 20, 16, 20, fiji_node_h=3.0, vfm_node_h=2.0) == "vfm"
+
+
+def test_projection_packs_fiji_by_measured_cpus():
+    p = M.project_node_hours(128, t_fiji_s=3600, fiji_cpus_used=1.15, fiji_peak_gb=1.0, t_vfm_s=3600)
+    assert p["fiji_cpus_per_job"] == 2 and p["fiji_tiles_per_node"] == 64
+    assert p["fiji_node_hours"] == pytest.approx(2.0) and p["vfm_node_hours"] == pytest.approx(32.0)
+
+
+def test_filter_volume_drops_out_of_range_and_relabels():
+    from pilotbench.linking import filter_volume
+
+    lab = np.zeros((1, 10, 10), np.uint16)
+    lab[0, 0:2, 0:2] = 5      # 4 vox
+    lab[0, 4:8, 4:8] = 9      # 16 vox
+    out = filter_volume(lab, voxel_um3=1.0, vmin_um3=10, vmax_um3=100)
+    assert out.max() == 1 and (out == 1).sum() == 16
+
+
+def test_prepare_gt_drops_nucleus_of_border_soma(tmp_path):
+    from pilotbench.runner import prepare_gt
+
+    soma = np.zeros((3, 40, 40), np.uint16)
+    soma[:, 0:10, 5:15] = 1        # touches Y border -> removed
+    soma[:, 20:30, 20:30] = 2      # kept
+    nuc = np.zeros_like(soma)
+    nuc[:, 3:6, 8:11] = 1          # inside the border soma, not itself on the border
+    nuc[:, 23:26, 23:26] = 2
+    ctx = TileContext("gt", "c", "t", 0, 0, 1024, 1024, 0.31, 0.31, 0.45)
+    cfg = {"linking": {"min_containment": 0.5}}
+    r = prepare_gt(soma, nuc, ctx, tmp_path, cfg, annot_links={1: 1, 2: 2})
+    from pilotbench.io import read_labels
+
+    assert r["n_soma_kept"] == 1 and r["n_pairs"] == 1
+    assert read_labels(tmp_path / "nuc_mask.tif").max() == 1

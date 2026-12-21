@@ -23,7 +23,9 @@ export HF_HOME="${CACHE}/huggingface"
 export CELLPOSE_LOCAL_MODELS_PATH="${CACHE}/cellpose_models"
 export MPLCONFIGDIR="${CACHE}/matplotlib"
 # Fiji's JVM writes prefs and plugin caches under ~/.imagej and ~/.java by default.
-export _JAVA_OPTIONS="${_JAVA_OPTIONS:-} -Duser.home=${CACHE}/java_home -Djava.io.tmpdir=${TMPDIR:-/tmp}"
+# Set, not append: with --export=ALL a job would otherwise inherit the login shell's value.
+export _JAVA_OPTIONS="-Duser.home=${CACHE}/java_home -Djava.io.tmpdir=${TMPDIR:-${CACHE}/tmp}"
+mkdir -p "${CACHE}/tmp"
 
 module load python/miniforge-25.3.0
 eval "$(mamba shell hook --shell bash)"
