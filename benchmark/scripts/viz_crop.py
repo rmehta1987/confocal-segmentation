@@ -76,8 +76,14 @@ def linked_nuclei(d: Path) -> set[int]:
     return set(int(v) for v in df.loc[df["nucleus_id"] > 0, "nucleus_id"])
 
 
-def legend_bar(width: int, dx_um: float, z: int, nz: int, font: ImageFont.ImageFont) -> Image.Image:
-    """Legend strip: channel colours, outline colours, scale bar and plane note."""
+def legend_bar(width: int, dx_um: float, z: int, nz: int, font: ImageFont.ImageFont,
+               show_unlinked: bool = True) -> Image.Image:
+    """Legend strip: channel colours, outline colours, scale bar and plane note.
+
+    Args:
+        show_unlinked: list the "nucleus with no soma" colour; left out when no panel has
+            such a nucleus, so the legend only names colours that appear.
+    """
     h = 64
     im = Image.new("RGB", (width, h), "white")
     d = ImageDraw.Draw(im)
@@ -87,8 +93,9 @@ def legend_bar(width: int, dx_um: float, z: int, nz: int, font: ImageFont.ImageF
         ("fill", DAPI, "DAPI (ch 0)"),
         ("line", SOMA, "soma outline"),
         ("line", NUC_LINKED, "nucleus linked to a soma"),
-        ("line", NUC_UNLINKED, "nucleus with no soma"),
     ]
+    if show_unlinked:
+        items.append(("line", NUC_UNLINKED, "nucleus with no soma"))
     for kind, col, text in items:
         if kind == "fill":
             d.rectangle([x, y, x + 22, y + 16], fill=col)
@@ -101,7 +108,7 @@ def legend_bar(width: int, dx_um: float, z: int, nz: int, font: ImageFont.ImageF
     y2 = 40
     d.rectangle([12, y2 + 4, 12 + bar_px, y2 + 10], fill="black")
     d.text((20 + bar_px, y2 - 2), f"{SCALE_UM:g} um", fill="black", font=font)
-    note = f"z-plane {z} of {nz} shown; counts are the whole 3D crop after shared post-processing (volume filter, X/Y border removal)."
+    note = f"One optical section shown (z-plane {z} of {nz}). Counts in panel titles are for the whole 3D crop."
     d.text((120 + bar_px, y2 - 2), note, fill="black", font=font)
     return im
 
@@ -133,7 +140,7 @@ def main() -> int:
     if (gt / "soma_mask.tif").exists():
         cols.append(("ground truth", gt))
 
-    rows, heads = [[], []], []
+    rows, heads, any_unlinked = [[], []], [], False
     for title, d in cols:
         if d is None:
             rows[0].append(top_img)
@@ -142,6 +149,7 @@ def main() -> int:
             continue
         s, n = read_labels(d / "soma_mask.tif"), read_labels(d / "nuc_mask.tif")
         linked = linked_nuclei(d)
+        any_unlinked |= bool(set(np.unique(n).tolist()) - {0} - set(linked))
         # Top row: soma outlines, then nucleus outlines on top, so a nucleus found as a dark
         # hole in the PC marker is visible where it was found.
         top = draw_outlines(top_img, s[z], {}, SOMA)
@@ -154,7 +162,7 @@ def main() -> int:
     h, w = top_img.shape[:2]
     pad, top, left = 6, 28, 150
     grid_w = left + len(cols) * (w + pad)
-    legend = legend_bar(grid_w, vol.dx_um, z, nz, font)
+    legend = legend_bar(grid_w, vol.dx_um, z, nz, font, show_unlinked=any_unlinked)
     canvas = Image.new("RGB", (grid_w, top + 2 * (h + pad) + legend.height), "white")
     draw = ImageDraw.Draw(canvas)
     for r, row_name in enumerate(("PC marker + DAPI\nsoma + nucleus\noutlines", "DAPI\nnucleus outlines")):
