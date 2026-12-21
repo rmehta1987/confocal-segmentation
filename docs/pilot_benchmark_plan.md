@@ -81,7 +81,7 @@ Where a measured fact contradicts the spec, the fact wins.
 | "Running faster on CPU" | Fewer projected node-hours for one section (G003, 98 tiles) on the allowed hardware | The original wording had no unit |
 | Held-out test crops "with manually annotated 3D ground truth" | No 3D ground truth exists. Annotation is a budgeted task (section 7) and blocks steps 3–4 on the test crops | The 4,149 PCs are 2D and their file is missing (D8, D9) |
 | Nuclei as one class | Scored only for nuclei that belong to PC somata | DAPI stains every nucleus. The granular layer next to the PC band is dense with small nuclei; annotating and scoring all of them is not the question and is not affordable (Q4) |
-| Standard vs. Hard buckets; nothing on biological groups | Buckets kept. Genotype and age balance cannot be tested | Only one slide (4 mice, genotypes unknown) is on Midway3 |
+| Standard vs. Hard buckets; nothing on biological groups | Buckets kept. Genotype and age balance cannot be tested | Only one section (G003, one slide, genotype unknown) is complete on Midway3, plus 21 of 77 G001 tiles |
 
 ---
 
