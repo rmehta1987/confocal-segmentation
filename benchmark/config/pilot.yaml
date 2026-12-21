@@ -80,3 +80,15 @@ cellpose:                 # challenger (plan §4.3, 3b)
 # (plan §4.2, deferred). Only the smoke crop exists now; it is not part of the benchmark.
 crops:
   - {crop_id: smoke_G003_0050, tile_id: 40x_2410_2414_5637_7474_A01_G003_0050, x0: 256, y0: 256, w: 512, h: 512, bucket: standard, split: smoke}
+  # Pilot crops, placed 2026-12-21 on the section preview (scripts/preview_section.py max
+  # projections), before any segmentation of them. Bucket by eye: standard = bright,
+  # well-separated somata; hard = touching, dim, or dendrite-crowded somata. Tuning and test
+  # crops are on different tiles. Do not move a crop between bucket or split after any
+  # test-crop mask has been viewed (plan §4.2).
+  - {crop_id: tune_std_G003_0020, tile_id: 40x_2410_2414_5637_7474_A01_G003_0020, x0: 128, y0: 0, w: 512, h: 512, bucket: standard, split: tuning}
+  - {crop_id: tune_hard_G003_0012, tile_id: 40x_2410_2414_5637_7474_A01_G003_0012, x0: 384, y0: 256, w: 512, h: 512, bucket: hard, split: tuning}
+  - {crop_id: test_std_G003_0074, tile_id: 40x_2410_2414_5637_7474_A01_G003_0074, x0: 448, y0: 256, w: 512, h: 512, bucket: standard, split: test}
+  - {crop_id: test_std_G003_0083, tile_id: 40x_2410_2414_5637_7474_A01_G003_0083, x0: 448, y0: 512, w: 512, h: 512, bucket: standard, split: test}
+  - {crop_id: test_hard_G003_0033, tile_id: 40x_2410_2414_5637_7474_A01_G003_0033, x0: 448, y0: 448, w: 512, h: 512, bucket: hard, split: test}
+  - {crop_id: test_hard_G003_0048, tile_id: 40x_2410_2414_5637_7474_A01_G003_0048, x0: 384, y0: 512, w: 512, h: 512, bucket: hard, split: test}
+  - {crop_id: test_hard_G003_0086, tile_id: 40x_2410_2414_5637_7474_A01_G003_0086, x0: 384, y0: 256, w: 512, h: 512, bucket: hard, split: test}
