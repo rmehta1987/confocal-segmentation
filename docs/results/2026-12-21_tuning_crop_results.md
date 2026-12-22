@@ -18,7 +18,19 @@ We cut seven crops from this section, each 159 x 159 µm and the full 12.6 µm d
 
 *Tuning* means adjusting a method's settings to suit these images: for example a brightness threshold, the expected cell size, or which image channels the method is given. A method is run several times with different values and the values giving the best outlines are kept (so far judged by eye, since there is no hand-drawn reference yet). The two tuning crops are the only images used for this. The five test crops are set aside and are not segmented while settings are being adjusted. Once each method's settings are fixed, every method will be run once on the test crops for the final comparison. This will show how well the chosen settings work on images they were not adjusted on; adjusting and scoring on the same images would make a method look better than it is. Tuning and test crops come from different tiles.
 
-So far, the tuning crops have been used for two things: comparing six Cellpose settings that were fixed in advance, and choosing the cut-offs of the nucleus step. Fiji's settings have not yet been adjusted.
+So far, the tuning crops have been used for two things: comparing six Cellpose settings that were fixed in advance, and adjusting the nucleus step. Nothing inside Fiji or Cellpose was adjusted. Table 1 lists every setting and whether it was changed after looking at results on the tuning crops.
+
+**Table 1. What was adjusted on the tuning crops.**
+
+| Part | Settings | Adjusted on the tuning crops? |
+|---|---|---|
+| Fiji | Background subtraction radius (78 px for somata, 40 px for nuclei); smoothing (2.0 / 1.0 px); Otsu threshold; watershed dynamic (2.0 / 1.5) | No. Set beforehand from the expected cell sizes and run once |
+| Cellpose-SAM | Model weights; cell-probability threshold (0.0); flow threshold (0.4); brightness normalisation | No. Used as supplied |
+| Cellpose-SAM | Input channels; 3D or 2D + stitching; expected diameter | Compared, not adjusted: six combinations fixed before any run (Table 2) |
+| Shared soma clean-up | Volume limits (300–10,000 µm³); removal of somata touching the crop edge | No. Set beforehand |
+| Nucleus step | How "dark" is judged | Yes, twice. Each optical section is now compared with the soma's own brightness in that section, because the first version marked whole dim sections as dark. Otsu's threshold was replaced by a fixed cut-off, because Otsu split each soma near its median rather than at the hole |
+| Nucleus step | Dark cut-off | Yes. 0.4, 0.5 and 0.6 tried; 0.6 kept |
+| Nucleus step | Smoothing; 1 µm inward trim; at most 15% on the soma rim; size 5–14 µm; contrast at most 0.7 | No. Set once from expected anatomy |
 
 | Crop | Tile | Purpose | Difficulty | Why it was chosen |
 |---|---|---|---|---|
@@ -36,9 +48,9 @@ So far, the tuning crops have been used for two things: comparing six Cellpose s
 
 ## Results
 
-Table 1 gives the counts for each method. Figures 2 and 3 show one optical section of each crop, and Figure 4 shows every soma from one Cellpose setting with its nucleus candidate.
+Table 2 gives the counts for each method. Figures 2 and 3 show one optical section of each crop, and Figure 4 shows every soma from one Cellpose setting with its nucleus candidate.
 
-**Table 1. Somata kept and PC nuclei found on the two tuning crops.** Counts cover the whole 3D crop after the shared clean-up. With no hand-drawn reference, these are object counts, not correct detections; the right-hand column records what the outlines show on inspection (Figures 2 and 3 show three of the seven methods). Run time is the total elapsed time for one crop, including starting the software and reading and writing files, plus about 3 s for the nucleus step. Fiji ran on CPU and Cellpose on one GPU.
+**Table 2. Somata kept and PC nuclei found on the two tuning crops.** Counts cover the whole 3D crop after the shared clean-up. With no hand-drawn reference, these are object counts, not correct detections; the right-hand column records what the outlines show on inspection (Figures 2 and 3 show three of the seven methods). Run time is the total elapsed time for one crop, including starting the software and reading and writing files, plus about 3 s for the nucleus step. Fiji ran on CPU and Cellpose on one GPU.
 
 | Method and setting (short name) | Somata kept, standard / hard crop | Somata with a nucleus found, standard / hard crop | Run time per crop | What the outlines show |
 |---|---|---|---|---|
@@ -64,7 +76,7 @@ The nucleus step can only be as good as the somata it is given. Inside the granu
 
 ![Figure 2](figures/fig2_hard_crop.png)
 
-**Figure 2. Somata and nuclei found in a difficult region of the Purkinje-cell layer (crop `tune_hard_G003_0012`).** The hard tuning crop, 159 x 159 µm, from tile 12 of the section in Figure 1. Its PC somata are densely packed and many touch. One of its 28 optical sections is shown: section 9, the one that cuts through the most nuclei. (a) The image, with the PC marker in green and DAPI in magenta. (b–d) The same image with the somata (yellow) and nuclei (cyan) found by Fiji with default settings (b), by Cellpose-SAM given the PC marker only (c), and by Cellpose-SAM given the PC marker and DAPI (d). Both Cellpose panels use 2D + stitching with diameter 53 (`pc2d_d53` and `both2d_d53` in Table 1); the other PC-marker-only settings gave outlines that looked the same as (c). The counts above each panel cover the whole 3D crop, so they include somata and nuclei that do not appear in this section. Brightness is adjusted for display only. Scale bar, 20 µm.
+**Figure 2. Somata and nuclei found in a difficult region of the Purkinje-cell layer (crop `tune_hard_G003_0012`).** The hard tuning crop, 159 x 159 µm, from tile 12 of the section in Figure 1. Its PC somata are densely packed and many touch. One of its 28 optical sections is shown: section 9, the one that cuts through the most nuclei. (a) The image, with the PC marker in green and DAPI in magenta. (b–d) The same image with the somata (yellow) and nuclei (cyan) found by Fiji with default settings (b), by Cellpose-SAM given the PC marker only (c), and by Cellpose-SAM given the PC marker and DAPI (d). Both Cellpose panels use 2D + stitching with diameter 53 (`pc2d_d53` and `both2d_d53` in Table 2); the other PC-marker-only settings gave outlines that looked the same as (c). The counts above each panel cover the whole 3D crop, so they include somata and nuclei that do not appear in this section. Brightness is adjusted for display only. Scale bar, 20 µm.
 
 ![Figure 3](figures/fig3_standard_crop.png)
 
@@ -80,7 +92,7 @@ The nucleus step can only be as good as the somata it is given. Inside the granu
 
 These results are preliminary, and five limitations apply.
 
-*No hand-drawn reference.* No cells have been outlined by hand yet, so the counts in Table 1 give the number of objects each method returned, not the number it got right, and every judgement of quality comes from inspecting the figures.
+*No hand-drawn reference.* No cells have been outlined by hand yet, so the counts in Table 2 give the number of objects each method returned, not the number it got right, and every judgement of quality comes from inspecting the figures.
 
 *Little data.* Only two crops were analysed, both from one section of one animal. The researcher's overview images show large differences in staining between sections, so settings that work here may not work elsewhere.
 
