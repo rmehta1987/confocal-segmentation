@@ -5,9 +5,10 @@
 // with the same Python reader Cellpose uses and hands Fiji one calibrated uint16 ImageJ stack per
 // channel (headless Fiji cannot get an image back from the Bio-Formats Importer). It passes
 //   soma_in=<tif>;nuc_in=<tif>;outdir=<dir>;aniso=<dz/dx>;dx=<um>;dz=<um>;
-//   s_rb=..;s_sig=..;s_thr=..;s_dyn=..;n_rb=..;n_sig=..;n_thr=..;n_dyn=..
+//   s_rb=..;s_sig=..;s_thr=..;s_dyn=..;s_oxy=..;s_oz=..;n_rb=..;n_sig=..;n_thr=..;n_dyn=..;n_oxy=..;n_oz=..
 // (s_ = soma, n_ = nucleus; rb = rolling-ball px, sig = Gaussian xy sigma px, thr = auto-threshold
-// method, dyn = watershed dynamic). Volume limits are NOT applied here: the same filter runs on
+// method, dyn = watershed dynamic, oxy/oz = radius in voxels of an optional 3D ball opening of
+// the mask, 0 = off; it removes structures thinner than the ball, such as dendrite fragments). Volume limits are NOT applied here: the same filter runs on
 // every method's output in Python (pilotbench.linking.filter_volume).
 // Known limitation: the Borgefors (3,4,5) distance transform is isotropic in voxels, while voxels
 // are 0.31 x 0.31 x 0.45 µm, so watershed seeds are slightly biased along z.
@@ -44,6 +45,12 @@ function segment(inPath, p, outPath) {
     thr = List.get(p + "_thr");
     setAutoThreshold(thr + " dark stack");
     run("Convert to Mask", "method=" + thr + " background=Dark black");
+    oxy = parseInt(List.get(p + "_oxy"));
+    if (oxy > 0) {
+        // MorphoLibJ opens into a new image; the watershed then runs on that image.
+        run("Morphological Filters (3D)", "operation=Opening element=Ball x-radius=" + oxy + " y-radius=" + oxy + " z-radius=" + List.get(p + "_oz"));
+        print("OPENED " + p + " " + getTitle());
+    }
     run("Distance Transform Watershed 3D", "distances=[Borgefors (3,4,5)] output=[16 bits] normalize dynamic=" + List.get(p + "_dyn") + " connectivity=6");
     saveAs("Tiff", outPath);
     close("*");

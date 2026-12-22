@@ -83,6 +83,23 @@ fiji:                     # baseline defaults; tuned on tuning crops only, then 
     gauss_sigma_xy: 1.0
     threshold: Otsu
     watershed_dynamic: 1.5
+  # Soma setting grid, fixed 2026-12-21 BEFORE any of it was run, to match the Cellpose grid
+  # (Fiji had been run once at defaults). 2 x 2 x 2 = 8 settings; each overrides fiji.soma.
+  # Run on the tuning crops only; one is then frozen for the test crops. Results:
+  # results/fiji-<variant>/; `base` (the defaults run so far) writes to results/fiji/.
+  #   otsu / li = auto-threshold method on the whole stack
+  #   o0 / o3   = no opening / 3D ball opening of radius 3 µm (removes dendrite fragments)
+  #   d2 / d4   = watershed dynamic 2.0 / 4.0 (higher = fewer splits, fewer false cuts)
+  variants:
+    base: {}
+    otsu_o0_d2: {threshold: Otsu, open_um: 0.0, watershed_dynamic: 2.0}
+    otsu_o0_d4: {threshold: Otsu, open_um: 0.0, watershed_dynamic: 4.0}
+    otsu_o3_d2: {threshold: Otsu, open_um: 3.0, watershed_dynamic: 2.0}
+    otsu_o3_d4: {threshold: Otsu, open_um: 3.0, watershed_dynamic: 4.0}
+    li_o0_d2: {threshold: Li, open_um: 0.0, watershed_dynamic: 2.0}
+    li_o0_d4: {threshold: Li, open_um: 0.0, watershed_dynamic: 4.0}
+    li_o3_d2: {threshold: Li, open_um: 3.0, watershed_dynamic: 2.0}
+    li_o3_d4: {threshold: Li, open_um: 3.0, watershed_dynamic: 4.0}
 
 cellpose:                 # challenger (plan §4.3, 3b)
   # cpsam_v2 is Cellpose 4.2.1.1's default and the spec's choice; cpsam (v1), cpdino and

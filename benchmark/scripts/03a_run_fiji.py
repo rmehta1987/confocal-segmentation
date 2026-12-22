@@ -34,7 +34,12 @@ def macro_args(cfg: dict, soma_in: Path, nuc_in: Path, out_dir: Path, ctx: TileC
     kv = {"soma_in": soma_in, "nuc_in": nuc_in, "outdir": out_dir, "aniso": ctx.dz_um / ctx.dx_um}
     for p, key in (("s", "soma"), ("n", "nucleus")):
         g = f[key]
-        kv.update({f"{p}_rb": g["rolling_ball_px"], f"{p}_sig": g["gauss_sigma_xy"], f"{p}_thr": g["threshold"], f"{p}_dyn": g["watershed_dynamic"]})
+        open_um = float(g.get("open_um", 0.0))
+        kv.update({
+            f"{p}_rb": g["rolling_ball_px"], f"{p}_sig": g["gauss_sigma_xy"], f"{p}_thr": g["threshold"], f"{p}_dyn": g["watershed_dynamic"],
+            # Opening ball radius in voxels, from µm, per axis (voxels are anisotropic).
+            f"{p}_oxy": round(open_um / ctx.dx_um), f"{p}_oz": round(open_um / ctx.dz_um),
+        })
     return ";".join(f"{k}={v}" for k, v in kv.items())
 
 
@@ -60,11 +65,18 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--config", required=True)
     ap.add_argument("--crop", required=True)
+    ap.add_argument("--variant", default="base", help="key of fiji.variants in the config (default: base)")
     args = ap.parse_args()
 
     cfg = load_config(args.config)
+    variants = cfg["fiji"].get("variants", {"base": {}})
+    if args.variant not in variants:
+        ap.error(f"unknown variant {args.variant!r}; config has {sorted(variants)}")
+    # A variant overrides keys of fiji.soma only; nuclei come from the shared nucleus step.
+    cfg["fiji"]["soma"].update(variants[args.variant])
+    method = "fiji" if args.variant == "base" else f"fiji-{args.variant}"
     spec, ctx, crop_path = crop_context(cfg, args.crop, "fiji")
-    out_dir = Path(cfg["paths"]["out_dir"]) / "results" / "fiji" / args.crop
+    out_dir = Path(cfg["paths"]["out_dir"]) / "results" / method / args.crop
     out_dir.mkdir(parents=True, exist_ok=True)
     # Stale outputs from an earlier run must not pass for this run's results.
     for name in ("raw_soma.tif", "raw_nuc.tif", "soma_mask.tif", "nuc_mask.tif", "links.csv", "runtime.json"):
@@ -92,7 +104,7 @@ def main() -> int:
         summary = finalize(read_labels(out_dir / "raw_soma.tif"), read_labels(out_dir / "raw_nuc.tif"), ctx, out_dir, cfg)
     ij = re.search(r"IJ_VERSION (\S+)", out)
     write_runtime(out_dir, {
-        "method": "fiji", "crop_id": args.crop, **mon.result, **host_info(), **summary,
+        "method": method, "variant": args.variant, "crop_id": args.crop, **mon.result, **host_info(), **summary,
         "fiji_version": ij.group(1) if ij else None, "plugins": _plugin_versions(fiji.parent),
         "params": cfg["fiji"], "fiji_dir": str(fiji.parent),
     })
