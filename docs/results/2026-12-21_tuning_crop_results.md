@@ -2,7 +2,7 @@
 
 ## Summary
 
-We compared two ways of automatically outlining Purkinje-cell (PC) bodies (somata) and their nuclei in 3D confocal stacks of mouse cerebellum. One is a conventional image-processing pipeline in Fiji. The other is Cellpose-SAM, a microscopy foundation model: a general-purpose model for outlining cells in microscopy images, which we used as as zero-shot (without training on our data). Both were run on two small regions (crops) of the PC layer: a standard crop with well-separated somata and a hard crop with touching somata.
+We compared two ways of automatically outlining Purkinje-cell (PC) bodies (somata) and their nuclei in 3D confocal stacks of mouse cerebellum. One is a conventional image-processing pipeline in Fiji. The other is Cellpose-SAM, a microscopy foundation model: a general-purpose model for outlining cells in microscopy images, which we used zero-shot (without training on our data). Both were run on two small regions (crops) of the PC layer: a standard crop with well-separated somata and a hard crop with touching somata.
 
 With default settings, Fiji outlined most PC somata but also returned fragments of the PC dendritic arbor. Cellpose-SAM, given both the PC-marker and DAPI channels, outlined mostly granule cells.
 
@@ -14,7 +14,11 @@ Neither method found PC nuclei when it searched the whole crop for nuclei. In th
 
 The data are one sagittal section of mouse cerebellum (section G003), imaged on a confocal microscope with a 40x objective as 98 adjacent tiles, each a stack of 28 optical sections in four channels. Two channels are used here: DAPI, and the PC marker (calbindin, inferred). The original 16-bit intensities were used throughout.
 
-We cut seven crops from this section, each 159 x 159 µm and the full 12.6 µm depth of the stack, and placed them on the PC layer using an overview image of the whole section (Figure 1). Each crop carries two labels, recorded before any crop was analysed. Its difficulty is **standard** if the PC somata are bright and well separated, and **hard** if they touch, are dim, or are crowded by dendrites. Its purpose is **tuning** (two crops, on which the methods' settings may be adjusted) or **test** (five crops, reserved for the final comparison). Tuning and test crops come from different tiles.
+We cut seven crops from this section, each 159 x 159 µm and the full 12.6 µm depth of the stack, and placed them on the PC layer using an overview image of the whole section (Figure 1). Each crop carries two labels, recorded before any crop was analysed. Its difficulty is **standard** if the PC somata are bright and well separated, and **hard** if they touch, are dim, or are crowded by dendrites. Its purpose is **tuning** (two crops) or **test** (five crops).
+
+*Tuning* means adjusting a method's settings to suit these images: for example a brightness threshold, the expected cell size, or which image channels the method is given. A method is run several times with different values and the values giving the best outlines are kept (so far judged by eye, since there is no hand-drawn reference yet). The two tuning crops are the only images used for this. The five test crops are set aside and are not segmented while settings are being adjusted. Once each method's settings are fixed, every method will be run once on the test crops for the final comparison. This will show how well the chosen settings work on images they were not adjusted on; adjusting and scoring on the same images would make a method look better than it is. Tuning and test crops come from different tiles.
+
+So far, the tuning crops have been used for two things: comparing six Cellpose settings that were fixed in advance, and choosing the cut-offs of the nucleus step. Fiji's settings have not yet been adjusted.
 
 | Crop | Tile | Purpose | Difficulty | Why it was chosen |
 |---|---|---|---|---|
@@ -54,7 +58,7 @@ The choice between 3D and 2D + stitching made no visible difference to the outli
 
 **Nuclei.** On the standard crop, the nucleus step found a nucleus in about half or more of the PC somata of every method (Fiji 5 of 11, Cellpose 4–5 of 6–8). These nuclei appear as large dark regions of 7–12 µm in the lower optical sections, dim in DAPI and often containing a single bright DAPI dot (Figure 3, Figure 4a). Somata whose bodies lie in the upper optical sections showed no nucleus, plausibly because the nucleus lies above the imaged depth.
 
-On the hard crop, nuclei were found in only 2 of 12 Fiji somata and 3–5 of 14–15 Cellpose somata. Here many somata showed only a dark spot about 3 µm across around a bright DAPI dot, consistent with a nucleolus. The PC marker filled the rest of the nucleus, so its boundary was not visible (Figure 4b), and the nucleus outlines accepted in Figure 2 are correspondingly small. This pattern would arise if the PC marker enters the nucleus in these cells; we have not verified this against the staining protocol. Whether such cells should count as having a detectable nucleus is a question of definition for the hand annotation, not of method tuning.
+On the hard crop, nuclei were found in only 2 of 12 Fiji somata and 3–5 of 14–15 Cellpose somata. Here many somata showed only a dark spot about 3 µm across around a bright DAPI dot, consistent with a nucleolus. The PC marker filled the rest of the nucleus, so its boundary was not visible (Figure 4b), and the nucleus outlines accepted in Figure 2 are correspondingly small. This pattern would arise if the PC marker enters the nucleus in these cells; we have not verified this against the staining protocol. Whether such cells should count as having a detectable nucleus is a question of definition for the hand annotation, not one that adjusting the methods' settings can solve.
 
 The nucleus step can only be as good as the somata it is given. Inside the granule-cell objects of the two-channel setting it also accepted a few dark regions as "nuclei", which are false.
 
@@ -80,7 +84,7 @@ These results are preliminary, and five limitations apply.
 
 *Little data.* Only two crops were analysed, both from one section of one animal. The researcher's overview images show large differences in staining between sections, so settings that work here may not work elsewhere.
 
-*Settings chosen on the same crops.* The cut-offs of the nucleus step were chosen on these two crops, so its results here are likely to be optimistic. Fiji and Cellpose, by contrast, ran with default or near-default settings and may improve with tuning.
+*Settings chosen on the same crops.* The cut-offs of the nucleus step were chosen on these two crops, so its results here are likely to be optimistic. Fiji and Cellpose, by contrast, ran with default or near-default settings and may improve once their settings are adjusted on the tuning crops.
 
 *Shallow stacks.* Each stack is 12.6 µm deep, less than the diameter of a PC soma (about 17 µm). Every soma is therefore cut off at the top or bottom of the stack, and many nuclei lie partly or entirely outside it.
 
