@@ -36,7 +36,7 @@ We cut seven crops from this section, each 159 x 159 µm and the full 12.6 µm d
 
 Table 1 gives the counts for each method. Figures 2 and 3 show one optical section of each crop, and Figure 4 shows every soma from one Cellpose setting with its nucleus candidate.
 
-**Table 1. Somata kept and PC nuclei found on the two tuning crops.** Counts cover the whole 3D crop after the shared clean-up. With no hand-drawn reference, these are object counts, not correct detections; the right-hand column records what the outlines in Figures 2 and 3 show. Run time is the total elapsed time for one crop, including starting the software and reading and writing files, plus about 3 s for the nucleus step. Fiji ran on CPU and Cellpose on one GPU.
+**Table 1. Somata kept and PC nuclei found on the two tuning crops.** Counts cover the whole 3D crop after the shared clean-up. With no hand-drawn reference, these are object counts, not correct detections; the right-hand column records what the outlines show on inspection (Figures 2 and 3 show three of the seven methods). Run time is the total elapsed time for one crop, including starting the software and reading and writing files, plus about 3 s for the nucleus step. Fiji ran on CPU and Cellpose on one GPU.
 
 | Method and setting (short name) | Somata kept, standard / hard crop | Somata with a nucleus found, standard / hard crop | Run time per crop | What the outlines show |
 |---|---|---|---|---|
@@ -60,13 +60,13 @@ On the hard crop, nuclei were found in only 2 of 12 Fiji somata and 3–5 of 14�
 
 The nucleus step can only be as good as the somata it is given. Inside the granule-cell objects of the two-channel setting it also accepted a few dark regions as "nuclei", which are false.
 
-![Figure 2](figures/tune_hard_G003_0012_z9_variants_nuclei.png)
+![Figure 2](figures/fig2_hard_crop.png)
 
-**Figure 2. Somata and nuclei found by each method in a difficult region of the Purkinje-cell layer (crop `tune_hard_G003_0012`).** The hard tuning crop, 159 x 159 µm, from tile 12 of the section in Figure 1. Its PC somata are densely packed and many touch. One of its 28 optical sections is shown: section 9 ("z-plane 9 of 28"), the one that cuts through the most nuclei. The first column ("raw") is the image before outlining. The other five show Fiji with default settings and four Cellpose settings, titled by input ("PC only" or "PC+DAPI"), handling of the stack ("3D" or "2D+stitch") and diameter given ("d=53", in pixels, or "no d"). Each title then gives three counts for the whole 3D crop, including objects outside this section: somata kept, nuclei found, and nuclei linked to a soma. The last two are equal by construction, because a nucleus is only searched for inside a soma. Top row: PC marker (green, "ch 1") overlaid on DAPI (magenta, "ch 0"), with somata outlined in yellow and the nucleus found inside each soma in cyan. Bottom row: the same nucleus outlines on DAPI alone (grey). Brightness is adjusted separately for each channel, for display only. Scale bar, 20 µm.
+**Figure 2. Somata and nuclei found in a difficult region of the Purkinje-cell layer (crop `tune_hard_G003_0012`).** The hard tuning crop, 159 x 159 µm, from tile 12 of the section in Figure 1. Its PC somata are densely packed and many touch. One of its 28 optical sections is shown: section 9, the one that cuts through the most nuclei. (a) The image, with the PC marker in green and DAPI in magenta. (b–d) The same image with the somata (yellow) and nuclei (cyan) found by Fiji with default settings (b), by Cellpose-SAM given the PC marker only (c), and by Cellpose-SAM given the PC marker and DAPI (d). Both Cellpose panels use 2D + stitching with diameter 53 (`pc2d_d53` and `both2d_d53` in Table 1); the other PC-marker-only settings gave outlines that looked the same as (c). The counts above each panel cover the whole 3D crop, so they include somata and nuclei that do not appear in this section. Brightness is adjusted for display only. Scale bar, 20 µm.
 
-![Figure 3](figures/tune_std_G003_0020_z6_variants_nuclei.png)
+![Figure 3](figures/fig3_standard_crop.png)
 
-**Figure 3. Somata and nuclei found by each method in a typical region of the Purkinje-cell layer (crop `tune_std_G003_0020`).** The standard tuning crop, 159 x 159 µm, from tile 20 of the section in Figure 1. Its PC somata are bright and well separated, lying in a row along the edge of the densely packed granule-cell layer (magenta). Layout, titles and colours are as in Figure 2. Optical section 6 is shown, the one that cuts through the most nuclei in this crop.
+**Figure 3. Somata and nuclei found in a typical region of the Purkinje-cell layer (crop `tune_std_G003_0020`).** The standard tuning crop, 159 x 159 µm, from tile 20 of the section in Figure 1. Its PC somata are bright and well separated, lying in a row along the edge of the densely packed granule-cell layer (magenta). Panels and colours are as in Figure 2; optical section 6 is shown, the one that cuts through the most nuclei in this crop.
 
 ![Figure 4a](figures/fig4a_soma_nuclei_qc_std.png)
 
@@ -87,50 +87,3 @@ These results are preliminary, and five limitations apply.
 *Shallow stacks.* Each stack is 12.6 µm deep, less than the diameter of a PC soma (about 17 µm). Every soma is therefore cut off at the top or bottom of the stack, and many nuclei lie partly or entirely outside it.
 
 *Nuclei that cannot be seen.* In many cells of the hard crop, the PC marker is as bright inside the nucleus as in the surrounding cytoplasm. The edge of the nucleus is then invisible in both channels, and neither a method nor a person can outline it.
-
-## Next steps
-
-1. Decide what counts as a PC nucleus for scoring: an outline only where the nuclear boundary is visible, or a position (for example the DAPI dot associated with the nucleolus) that links a soma to its nucleus without an outline.
-2. Fix one Cellpose setting for the test crops; `pc2d_d53` (PC marker only, 2D + stitching, diameter 53) is the leading candidate on speed.
-3. Tune the Fiji pipeline on the tuning crops, for example with a morphological opening to remove dendrite fragments, then fix it and the nucleus step.
-4. Have the five test crops outlined by hand in 3D, by someone who has not seen any method's output, and score all the fixed methods on them once.
-
-## Technical details
-
-This section records the exact settings needed to reproduce the results. It is not needed to follow the report.
-
-**Images.** Section G003 of dataset `40x_2410_2414_5637_7474`; Olympus FV5000 confocal, 40x objective. 98 tiles of 1024 x 1024 pixels x 28 optical sections x 4 channels, 16-bit. Voxel size (the size of one 3D pixel) 0.311 x 0.311 x 0.45 µm. Channel 0 is DAPI; channel 1 is the PC marker (Alexa Fluor 488; calbindin, inferred). Raw `.oir` tiles were read with Bio-Formats 8.1.1 and never rescaled to 8 bits.
-
-**Crops.** 512 x 512 pixels x 28 sections (159 x 159 x 12.6 µm). The difficulty label (called `bucket` in the configuration) and the purpose label (called `split`) of each crop were committed to the configuration before any crop was segmented.
-
-**Figure 1.** Maximum-intensity projection over all 28 optical sections, downsampled four-fold and placed on the acquisition grid at the measured tile step (972.6 x 975.5 pixels). Both channels are linearly stretched between the 1st and 99.7th percentiles of the whole section.
-
-**Figure 4.** Each small image is stretched between its own 1st and 99.5th percentiles and enlarged two-fold. "d" is the largest in-plane equivalent diameter (the diameter of a circle of the same area). "contrast" is the median normalised PC marker inside the candidate divided by that in the rest of the soma. "rim" is the fraction of the candidate's voxels on the rim of the search region.
-
-**Fiji.** Each channel was passed to headless Fiji 2.16.0/1.54p as a calibrated 16-bit stack and processed with a macro: rolling-ball background subtraction (radius 78 pixels for somata, 40 for nuclei), 3D Gaussian smoothing (sigma 2.0 pixels in x and y for somata, 1.0 for nuclei, with the z sigma divided by the voxel anisotropy of 1.45), a whole-stack Otsu threshold, and a MorphoLibJ 1.6.5 distance-transform watershed in 3D (Borgefors distance; dynamic 2.0 for somata, 1.5 for nuclei). These are untuned defaults.
-
-**Cellpose-SAM.** Cellpose 4.2.1.1 with the default `cpsam_v2` weights, run zero-shot (no training on our images) on one Quadro RTX 6000 (24 GB; bfloat16 disabled because the Turing architecture lacks it). Cellpose's default per-image percentile normalisation of the 16-bit data. The six soma settings ("variants") were fixed in advance in `benchmark/config/pilot.yaml` under `cellpose.variants`.
-
-| Choice | Options |
-|---|---|
-| Input | PC marker alone, or PC marker plus DAPI |
-| Handling of the stack | Native 3D (`do_3D`, anisotropy 1.45), or 2D segmentation of each optical section joined across z at a stitching threshold of 0.25 |
-| Expected diameter | 53 pixels (16.6 µm), or none |
-
-The whole-crop Cellpose nucleus run used DAPI alone, the same handling of the stack as the soma run, and a diameter of 29 pixels. The whole-crop nucleus runs of both methods found only granule-cell nuclei (150–786 objects per crop), none linked to a PC soma.
-
-**Shared soma clean-up.** Objects outside 300–10,000 µm³ deleted; objects touching the crop's x or y border removed.
-
-**Shared nucleus step** (`benchmark/src/pilotbench/nuclei.py`; parameters in `benchmark/config/pilot.yaml` under `soma_nuclei`).
-
-| Parameter | Value |
-|---|---|
-| Search region | Soma with holes filled plane by plane, then eroded by 1 µm in-plane |
-| Smoothing of the PC marker | Gaussian, sigma 0.6 µm in x and y, 0.45 µm in z |
-| Normalisation | Plane by plane, divided by the soma's own 75th percentile in that plane (removes the stack's intensity gradient in z) |
-| Dark voxels | Below 0.6 of that value; chosen from 0.4, 0.5 and 0.6 on the tuning crops |
-| Candidate | Largest dark 3D region |
-| Accepted if enclosed | No more than 15% of its voxels on the in-plane rim of the search region |
-| Accepted if the right size | Largest in-plane cross-section has an equivalent diameter of 5–14 µm |
-| Accepted if dark enough | Median normalised intensity at most 0.7 of the rest of the soma |
-| Rejected alternative | A threshold set by Otsu's method, because the hole is a small fraction of the soma and the cut fell near the soma median |
