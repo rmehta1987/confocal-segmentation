@@ -1,10 +1,8 @@
 # Outlining Purkinje-cell bodies and their nuclei in confocal stacks: Fiji versus the foundation model Cellpose-SAM on two tuning crops
 
-*Interim report, 21 December 2026. No cells have yet been outlined by hand, so there is no reference to score against: every count below is the number of objects a method returned, not a measure of accuracy. The results come from the two tuning crops only; the five test crops have been cut out but deliberately not analysed.*
-
 ## Summary
 
-We compared two ways of automatically outlining Purkinje-cell (PC) bodies (somata) and their nuclei in 3D confocal stacks of mouse cerebellum. One is a conventional image-processing pipeline in Fiji. The other is Cellpose-SAM, a microscopy foundation model: a general-purpose model for outlining cells in microscopy images, which we used as supplied, without training it on our images (zero-shot). Both were run on two small regions (crops) of the PC layer: a standard crop with well-separated somata and a hard crop with touching somata.
+We compared two ways of automatically outlining Purkinje-cell (PC) bodies (somata) and their nuclei in 3D confocal stacks of mouse cerebellum. One is a conventional image-processing pipeline in Fiji. The other is Cellpose-SAM, a microscopy foundation model: a general-purpose model for outlining cells in microscopy images, which we used as as zero-shot (without training on our data). Both were run on two small regions (crops) of the PC layer: a standard crop with well-separated somata and a hard crop with touching somata.
 
 With default settings, Fiji outlined most PC somata but also returned fragments of the PC dendritic arbor. Cellpose-SAM, given both the PC-marker and DAPI channels, outlined mostly granule cells.
 
